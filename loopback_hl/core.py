@@ -28,6 +28,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from enum import Enum
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, Final, Literal, TypeAlias, overload
 
@@ -37,6 +38,7 @@ _GENESIS_DOMAIN: Final[str] = "loopback_hl.genesis.v1"
 _RECORD_DOMAIN: Final[str] = "loopback_hl.delta_record.v1"
 _LEDGER_SCHEMA_VERSION: Final[int] = 1
 _MAX_FINITE_LOGIT_CLAMP: Final[float] = 1e300
+_HEX_LOWER_CHARS: Final[frozenset[str]] = frozenset("0123456789abcdef")
 
 __all__ = [
     "AnchorPolicy",
@@ -84,6 +86,32 @@ def _is_safe_identifier(name: object) -> bool:
         and not keyword.iskeyword(name)
         and not name.startswith("_")
     )
+
+
+def _is_sha256_hex(value: object) -> bool:
+    """Return True iff value is a 64-character lowercase hexadecimal SHA-256 digest."""
+    return (
+        isinstance(value, str) and len(value) == 64 and all(ch in _HEX_LOWER_CHARS for ch in value)
+    )
+
+
+def _require_sha256_hex(value: object, field_name: str) -> str:
+    """Validate that value is a non-empty 64-lowercase-hex SHA-256 string."""
+    if not isinstance(value, str) or not _is_sha256_hex(value):
+        raise LedgerIntegrityError(
+            f"{field_name} must be a 64-character lowercase hex SHA-256 digest, got {value!r}"
+        )
+    return value
+
+
+def _disambiguate_id(base_id: str, existing_ids: set[str]) -> str:
+    """Disambiguate an auto-generated record identifier against existing ledger IDs."""
+    if base_id not in existing_ids:
+        return base_id
+    suffix = 1
+    while f"{base_id}_{suffix}" in existing_ids:
+        suffix += 1
+    return f"{base_id}_{suffix}"
 
 
 def _require_int(
@@ -279,16 +307,19 @@ class TaskContract:
         """Reconstruct and validate a TaskContract from a dictionary."""
         if not isinstance(data, Mapping):
             raise TypeError(f"Expected Mapping for TaskContract, got {type(data).__name__}")
-        return cls(
-            name=data["name"],
-            obs_dim=data["obs_dim"],
-            action_dim=data["action_dim"],
-            output_mode=data["output_mode"],
-            action_low=data.get("action_low", -1.0),
-            action_high=data.get("action_high", 1.0),
-            descriptor_dim=data.get("descriptor_dim", 8),
-            description=data.get("description", ""),
-        )
+        try:
+            return cls(
+                name=data["name"],
+                obs_dim=data["obs_dim"],
+                action_dim=data["action_dim"],
+                output_mode=data["output_mode"],
+                action_low=data.get("action_low", -1.0),
+                action_high=data.get("action_high", 1.0),
+                descriptor_dim=data.get("descriptor_dim", 8),
+                description=data.get("description", ""),
+            )
+        except KeyError as exc:
+            raise ValueError(f"Missing required TaskContract field: {exc}") from exc
 
 
 @dataclass(frozen=True)
@@ -324,6 +355,10 @@ class AnchorPolicy:
 
     def compute_sha256(self) -> str:
         """Compute UTF-8 SHA-256 hex digest of source_code."""
+        if not isinstance(self.source_code, str):
+            raise TypeError(
+                f"AnchorPolicy.source_code must be a str, got {type(self.source_code).__name__}"
+            )
         return hashlib.sha256(self.source_code.encode("utf-8")).hexdigest()
 
     def to_dict(self) -> dict[str, Any]:
@@ -340,9 +375,14 @@ class AnchorPolicy:
         """Reconstruct and verify an AnchorPolicy from a dictionary."""
         if not isinstance(data, Mapping):
             raise TypeError(f"Expected Mapping for AnchorPolicy, got {type(data).__name__}")
+        try:
+            raw_contract = data["contract"]
+            raw_source = data["source_code"]
+        except KeyError as exc:
+            raise ValueError(f"Missing required AnchorPolicy field: {exc}") from exc
         return cls(
-            contract=TaskContract.from_dict(data["contract"]),
-            source_code=data["source_code"],
+            contract=TaskContract.from_dict(raw_contract),
+            source_code=raw_source,
             fn_name=data.get("fn_name", "anchor_h0"),
             sha256=data.get("sha256", ""),
         )
@@ -483,10 +523,41 @@ class DeltaRecord:
 
     def compute_source_sha256(self) -> str:
         """Compute UTF-8 SHA-256 hex digest of source_code."""
+        if not isinstance(self.source_code, str):
+            raise TypeError(
+                f"DeltaRecord.source_code must be a str, got {type(self.source_code).__name__}"
+            )
         return hashlib.sha256(self.source_code.encode("utf-8")).hexdigest()
 
     def compute_record_hash(self) -> str:
         """Compute domain-separated canonical SHA-256 digest over all 18 record fields."""
+        if not isinstance(self.delta_id, str) or not self.delta_id.strip():
+            raise ValueError("delta_id must be a non-empty string")
+        if not isinstance(self.fn_name, str) or not self.fn_name:
+            raise ValueError("fn_name must be a non-empty string")
+        if not isinstance(self.source_code, str):
+            raise TypeError("source_code must be a str")
+        if not isinstance(self.sha256, str):
+            raise TypeError("sha256 must be a str")
+        if not isinstance(self.created_at_utc, str) or not self.created_at_utc.strip():
+            raise ValueError("created_at_utc must be a non-empty string")
+        if not isinstance(self.parent_hash, str):
+            raise TypeError("parent_hash must be a str")
+        if not isinstance(self.rationale, str):
+            raise TypeError("rationale must be a str")
+        if self.rejection_reason is not None and not isinstance(self.rejection_reason, str):
+            raise TypeError("rejection_reason must be str or None")
+        raw_meta: object = self.metadata
+        if not isinstance(raw_meta, Mapping):
+            raise TypeError("metadata must be a Mapping")
+        raw_status: object = self.status
+        if isinstance(raw_status, DeltaStatus):
+            status_val = raw_status.value
+        elif isinstance(raw_status, str):
+            status_val = DeltaStatus(raw_status).value
+        else:
+            raise TypeError("status must be a DeltaStatus")
+
         payload = {
             "domain": _RECORD_DOMAIN,
             "ast_nodes": _require_int(self.ast_nodes, "ast_nodes", min_value=0),
@@ -506,9 +577,7 @@ class DeltaRecord:
             "robustness_score": _require_finite_float(self.robustness_score, "robustness_score"),
             "sha256": self.sha256,
             "source_code": self.source_code,
-            "status": self.status.value
-            if isinstance(self.status, DeltaStatus)
-            else DeltaStatus(self.status).value,
+            "status": status_val,
             "step": _require_int(self.step, "step", min_value=0),
             "train_score_diff": _require_finite_float(self.train_score_diff, "train_score_diff"),
         }
@@ -548,30 +617,42 @@ class DeltaRecord:
         """Reconstruct and cryptographically validate a DeltaRecord from a dictionary."""
         if not isinstance(data, Mapping):
             raise TypeError(f"Expected Mapping for DeltaRecord, got {type(data).__name__}")
-        expected_source_sha = data.get("sha256", "")
-        if not isinstance(expected_source_sha, str) or not expected_source_sha:
-            raise LedgerIntegrityError("Serialized DeltaRecord is missing sha256")
+        expected_source_sha = _require_sha256_hex(data.get("sha256"), "DeltaRecord.sha256")
         try:
+            raw_descriptor = data["descriptor"]
+            if isinstance(raw_descriptor, (str, bytes, bytearray)) or not isinstance(
+                raw_descriptor, Sequence
+            ):
+                raise ValueError(
+                    f"descriptor must be a numeric sequence, got {type(raw_descriptor).__name__}"
+                )
+            raw_status = data["status"]
+            if not isinstance(raw_status, (str, DeltaStatus)):
+                raise TypeError(f"status must be a str, got {type(raw_status).__name__}")
             record = cls(
                 delta_id=data["delta_id"],
                 step=data["step"],
                 source_code=data["source_code"],
                 fn_name=data["fn_name"],
                 sha256=expected_source_sha,
-                descriptor=tuple(data["descriptor"]),
+                descriptor=tuple(raw_descriptor),
                 ast_nodes=data["ast_nodes"],
                 cyclomatic_complexity=data["cyclomatic_complexity"],
                 train_score_diff=data["train_score_diff"],
                 clean_score=data["clean_score"],
                 robustness_score=data["robustness_score"],
                 brittleness_gap=data["brittleness_gap"],
-                status=DeltaStatus(data["status"]),
+                status=DeltaStatus(raw_status),
                 created_at_utc=data["created_at_utc"],
                 parent_hash=data["parent_hash"],
                 rationale=data.get("rationale", ""),
                 rejection_reason=data.get("rejection_reason"),
                 metadata=data.get("metadata", {}),
             )
+        except KeyError as exc:
+            raise LedgerIntegrityError(
+                f"Serialized DeltaRecord is missing required field: {exc}"
+            ) from exc
         except LoopbackCoreError:
             raise
         except ValueError as exc:
@@ -580,13 +661,12 @@ class DeltaRecord:
             raise
         stored_record_hash = data.get("record_hash")
         if stored_record_hash is not None:
-            if not isinstance(stored_record_hash, str):
-                raise LedgerIntegrityError("DeltaRecord record_hash must be a string")
+            checked_hash = _require_sha256_hex(stored_record_hash, "DeltaRecord.record_hash")
             actual_hash = record.compute_record_hash()
-            if stored_record_hash != actual_hash:
+            if checked_hash != actual_hash:
                 raise LedgerIntegrityError(
                     f"DeltaRecord record_hash mismatch for {record.delta_id!r}: "
-                    f"expected {actual_hash}, got {stored_record_hash!r}"
+                    f"expected {actual_hash}, got {checked_hash!r}"
                 )
         return record
 
@@ -748,17 +828,30 @@ class ContentPriorReader:
             sqrt_d = math.sqrt(float(desc_dim))
             sqrt_eps = math.sqrt(config.rms_eps)
             tau = config.reader_temperature
-            q_scaled = [val / sqrt_d for val in q_vec]
+            q_max = max(abs(val) for val in q_vec)
+            q_unit = [val / q_max for val in q_vec]
             z_scores = []
             for rec in accepted:
                 phi = rec.descriptor
-                # Overflow-proof RMS norm: sqrt((||phi||_2 / sqrt(d))^2 + eps)
-                rms_val = math.hypot(math.hypot(*phi) / sqrt_d, sqrt_eps)
-                k_vec = [coord / rms_val for coord in phi]
-                raw_dot = math.fsum(qs * kv for qs, kv in zip(q_scaled, k_vec, strict=True))
-                z_val = raw_dot / tau
-                if not math.isfinite(z_val):
-                    z_val = math.copysign(_MAX_FINITE_LOGIT_CLAMP, raw_dot)
+                max_abs = max(abs(coord) for coord in phi)
+                if max_abs == 0.0:
+                    k_vec = [0.0] * desc_dim
+                else:
+                    # Scale-invariant, overflow-proof RMS normalization across (0, DBL_MAX].
+                    u_vec = [coord / max_abs for coord in phi]
+                    rms_u = math.hypot(math.hypot(*u_vec) / sqrt_d, sqrt_eps / max_abs)
+                    k_vec = [val / rms_u for val in u_vec]
+
+                # Cauchy-Schwarz bounds unit_dot in [-sqrt(d), +sqrt(d)], preventing fsum overflow.
+                unit_dot = math.fsum(qu * kv for qu, kv in zip(q_unit, k_vec, strict=True)) / sqrt_d
+                if unit_dot == 0.0:
+                    z_val = 0.0
+                elif q_max > 1.0 and tau >= 1.0:
+                    z_val = unit_dot * (q_max / tau)
+                else:
+                    z_val = (unit_dot * q_max) / tau
+                if not math.isfinite(z_val) or abs(z_val) > _MAX_FINITE_LOGIT_CLAMP:
+                    z_val = math.copysign(_MAX_FINITE_LOGIT_CLAMP, unit_dot)
                 z_scores.append(z_val)
 
         log_lambda = math.log(config.decay_lambda)
@@ -813,6 +906,69 @@ def compute_genesis_hash(anchor: AnchorPolicy) -> str:
     return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
 
 
+def _validate_deactivation_target(
+    rec: DeltaRecord,
+    active_accepted_ids: set[str],
+) -> tuple[str | None, str | None]:
+    """Validate ROLLED_BACK / PRUNED target reference against currently active ACCEPTED IDs.
+
+    Returns ``(target_id, None)`` when valid (with ``target_id`` None if no active delta
+    is deactivated, e.g., standalone proposal-time ``PRUNED``), or ``(None, error_reason)``
+    when the target metadata is missing, malformed, or does not match an active ACCEPTED ID.
+    """
+    if rec.status not in (DeltaStatus.ROLLED_BACK, DeltaStatus.PRUNED):
+        return None, None
+    raw_meta: object = rec.metadata
+    if not isinstance(raw_meta, Mapping):
+        return None, f"Record {rec.delta_id!r} metadata must be a Mapping"
+
+    has_rb = "rollback_of" in rec.metadata
+    has_tgt = "target_delta_id" in rec.metadata
+
+    if rec.status == DeltaStatus.PRUNED and not has_rb and not has_tgt:
+        return None, None
+
+    if not has_rb and not has_tgt:
+        return (
+            None,
+            f"ROLLED_BACK record {rec.delta_id!r} must specify metadata['rollback_of'] "
+            "or metadata['target_delta_id']",
+        )
+
+    rb_val = rec.metadata.get("rollback_of")
+    tgt_val = rec.metadata.get("target_delta_id")
+
+    if has_rb and (not isinstance(rb_val, str) or not rb_val.strip()):
+        return (
+            None,
+            f"{rec.status.value} record {rec.delta_id!r} has invalid non-empty string "
+            f"rollback_of: {rb_val!r}",
+        )
+    if has_tgt and (not isinstance(tgt_val, str) or not tgt_val.strip()):
+        return (
+            None,
+            f"{rec.status.value} record {rec.delta_id!r} has invalid non-empty string "
+            f"target_delta_id: {tgt_val!r}",
+        )
+    if has_rb and has_tgt and rb_val != tgt_val:
+        return (
+            None,
+            f"{rec.status.value} record {rec.delta_id!r} has conflicting rollback_of "
+            f"({rb_val!r}) and target_delta_id ({tgt_val!r})",
+        )
+
+    target_id = rb_val if has_rb else tgt_val
+    if not isinstance(target_id, str):
+        return None, f"{rec.status.value} record {rec.delta_id!r} target must be a str"
+    if target_id not in active_accepted_ids:
+        return (
+            None,
+            f"{rec.status.value} record {rec.delta_id!r} references target {target_id!r}, "
+            "which is not a currently active ACCEPTED delta",
+        )
+    return target_id, None
+
+
 class DeltaLedger:
     """Append-only cryptographic ledger of pure residual policy deltas and rollbacks."""
 
@@ -864,15 +1020,12 @@ class DeltaLedger:
             if rec.status == DeltaStatus.ACCEPTED:
                 active.append(rec)
             elif rec.status in (DeltaStatus.ROLLED_BACK, DeltaStatus.PRUNED):
-                target_id = (
-                    rec.metadata.get("rollback_of")
-                    or rec.metadata.get("target_delta_id")
-                    or rec.delta_id
-                )
-                for idx in range(len(active) - 1, -1, -1):
-                    if active[idx].delta_id == target_id:
-                        active.pop(idx)
-                        break
+                target_id = rec.metadata.get("rollback_of") or rec.metadata.get("target_delta_id")
+                if isinstance(target_id, str) and target_id:
+                    for idx in range(len(active) - 1, -1, -1):
+                        if active[idx].delta_id == target_id:
+                            active.pop(idx)
+                            break
         return tuple(active)
 
     def active_weighted_deltas(
@@ -883,6 +1036,8 @@ class DeltaLedger:
     ) -> tuple[tuple[DeltaRecord, float], ...]:
         """Allocate Loopback weights across active ACCEPTED deltas."""
         effective_cfg = self._config if config is None else config
+        if not isinstance(effective_cfg, LoopbackConfig):
+            raise TypeError(f"config must be a LoopbackConfig, got {type(effective_cfg).__name__}")
         return ContentPriorReader.allocate_weights(
             self.accepted_deltas(),
             effective_cfg,
@@ -896,9 +1051,12 @@ class DeltaLedger:
         config: LoopbackConfig | None = None,
     ) -> int:
         """Return total McCabe cyclomatic complexity across currently selected active deltas."""
+        effective_cfg = self._config if config is None else config
+        if not isinstance(effective_cfg, LoopbackConfig):
+            raise TypeError(f"config must be a LoopbackConfig, got {type(effective_cfg).__name__}")
         return sum(
             rec.cyclomatic_complexity
-            for rec, _weight in self.active_weighted_deltas(query=query, config=config)
+            for rec, _weight in self.active_weighted_deltas(query=query, config=effective_cfg)
         )
 
     def remaining_complexity_budget(
@@ -909,6 +1067,8 @@ class DeltaLedger:
     ) -> int:
         """Return remaining cyclomatic complexity budget under config.max_total_complexity."""
         effective_cfg = self._config if config is None else config
+        if not isinstance(effective_cfg, LoopbackConfig):
+            raise TypeError(f"config must be a LoopbackConfig, got {type(effective_cfg).__name__}")
         return max(
             0,
             effective_cfg.max_total_complexity
@@ -918,26 +1078,67 @@ class DeltaLedger:
     def _check_integrity_error(self) -> str | None:
         """Return None when ledger is completely intact, or a descriptive error reason."""
         try:
+            cfg_obj: object = self._config
+            if not isinstance(cfg_obj, LoopbackConfig):
+                return "Ledger config is not a LoopbackConfig"
             anchor_obj: object = self._anchor
             if not isinstance(anchor_obj, AnchorPolicy):
                 return "Ledger anchor is not an AnchorPolicy"
+            contract_obj: object = anchor_obj.contract
+            if not isinstance(contract_obj, TaskContract):
+                return "AnchorPolicy contract is not a TaskContract"
+            if TaskContract.from_dict(contract_obj.to_dict()) != contract_obj:
+                return "AnchorPolicy TaskContract failed validation"
+            if not isinstance(anchor_obj.source_code, str) or not anchor_obj.source_code.strip():
+                return "AnchorPolicy source_code must be a non-empty string"
+            if not _is_safe_identifier(anchor_obj.fn_name):
+                return f"AnchorPolicy fn_name {anchor_obj.fn_name!r} is invalid"
+            if not _is_sha256_hex(anchor_obj.sha256):
+                return "AnchorPolicy sha256 is not a valid 64-hex SHA-256 digest"
             if anchor_obj.compute_sha256() != anchor_obj.sha256:
                 return "AnchorPolicy sha256 mismatch against source_code"
+            if not _is_sha256_hex(self._genesis_hash):
+                return "Ledger genesis_hash is not a valid 64-hex SHA-256 digest"
+            if not _is_sha256_hex(self._head_hash):
+                return "Ledger head_hash is not a valid 64-hex SHA-256 digest"
             expected_genesis = compute_genesis_hash(anchor_obj)
             if expected_genesis != self._genesis_hash:
                 return "Ledger genesis_hash mismatch against AnchorPolicy"
+            records_obj: object = self._records
+            hashes_obj: object = self._record_hashes
+            if not isinstance(records_obj, list) or not isinstance(hashes_obj, list):
+                return "Internal ledger record storage corrupted"
             if len(self._records) != len(self._record_hashes):
                 return "Internal record list length diverges from record_hashes length"
 
             expected_parent = expected_genesis
             seen_ids: set[str] = set()
+            active_accepted_ids: set[str] = set()
             for idx, rec in enumerate(self._records):
                 rec_obj: object = rec
                 if not isinstance(rec_obj, DeltaRecord):
                     return f"Record at index {idx} is not a DeltaRecord"
+                if not isinstance(rec_obj.delta_id, str) or not rec_obj.delta_id.strip():
+                    return f"Invalid delta_id at index {idx}"
                 if rec_obj.delta_id in seen_ids:
                     return f"Duplicate delta_id {rec_obj.delta_id!r} at index {idx}"
                 seen_ids.add(rec_obj.delta_id)
+                rec_status_obj: object = rec_obj.status
+                if not isinstance(rec_status_obj, DeltaStatus):
+                    return f"Invalid status on record {rec_obj.delta_id!r} at index {idx}"
+                if not isinstance(rec_obj.source_code, str) or not _is_sha256_hex(rec_obj.sha256):
+                    return f"Invalid source_code or sha256 on record {rec_obj.delta_id!r}"
+                if rec_obj.status in _VALIDATED_CODE_STATUSES:
+                    if not rec_obj.source_code.strip():
+                        return f"Empty source_code on {rec_obj.status.value} record at index {idx}"
+                    if not _is_safe_identifier(rec_obj.fn_name):
+                        return f"Unsafe fn_name on {rec_obj.status.value} record at index {idx}"
+                    if (
+                        isinstance(rec_obj.cyclomatic_complexity, bool)
+                        or not isinstance(rec_obj.cyclomatic_complexity, int)
+                        or rec_obj.cyclomatic_complexity < 1
+                    ):
+                        return f"Invalid cyclomatic_complexity on record {rec_obj.delta_id!r}"
                 if rec_obj.compute_source_sha256() != rec_obj.sha256:
                     return f"Source sha256 mismatch on record {rec_obj.delta_id!r} at index {idx}"
                 if rec_obj.parent_hash != expected_parent:
@@ -945,27 +1146,31 @@ class DeltaLedger:
                         f"parent_hash chain broken at index {idx} ({rec_obj.delta_id!r}): "
                         f"expected {expected_parent}, got {rec_obj.parent_hash!r}"
                     )
-                if (
-                    rec_obj.status == DeltaStatus.ACCEPTED
-                    and len(rec_obj.descriptor) != anchor_obj.contract.descriptor_dim
-                ):
-                    return (
-                        f"Descriptor dimension mismatch on ACCEPTED record {rec_obj.delta_id!r}: "
-                        f"expected {anchor_obj.contract.descriptor_dim}, "
-                        f"got {len(rec_obj.descriptor)}"
-                    )
-                if rec_obj.status == DeltaStatus.ROLLED_BACK:
-                    target_id = rec_obj.metadata.get("rollback_of")
-                    if target_id is not None and target_id not in seen_ids:
+                if rec_obj.status == DeltaStatus.ACCEPTED:
+                    if len(rec_obj.descriptor) != anchor_obj.contract.descriptor_dim:
                         return (
-                            f"Rollback record {rec_obj.delta_id!r} references unknown "
-                            f"target {target_id!r}"
+                            f"Descriptor dimension mismatch on ACCEPTED record "
+                            f"{rec_obj.delta_id!r}: expected {anchor_obj.contract.descriptor_dim}, "
+                            f"got {len(rec_obj.descriptor)}"
                         )
+                    active_accepted_ids.add(rec_obj.delta_id)
+                elif rec_obj.status in (DeltaStatus.ROLLED_BACK, DeltaStatus.PRUNED):
+                    deactivated_id, target_err = _validate_deactivation_target(
+                        rec_obj, active_accepted_ids
+                    )
+                    if target_err is not None:
+                        return target_err
+                    if deactivated_id is not None:
+                        active_accepted_ids.remove(deactivated_id)
+
+                stored_hash_idx = self._record_hashes[idx]
+                if not _is_sha256_hex(stored_hash_idx):
+                    return f"Stored record hash at index {idx} is not a valid 64-hex digest"
                 actual_hash = rec_obj.compute_record_hash()
-                if actual_hash != self._record_hashes[idx]:
+                if actual_hash != stored_hash_idx:
                     return (
-                        f"Record content hash mismatch at index {idx} ({rec.delta_id!r}): "
-                        f"expected {self._record_hashes[idx]}, got {actual_hash}"
+                        f"Record content hash mismatch at index {idx} ({rec_obj.delta_id!r}): "
+                        f"expected {stored_hash_idx}, got {actual_hash}"
                     )
                 expected_parent = actual_hash
 
@@ -974,7 +1179,7 @@ class DeltaLedger:
                     f"Ledger head_hash mismatch: expected {expected_parent}, "
                     f"got {self._head_hash!r}"
                 )
-        except (LoopbackCoreError, ValueError, TypeError) as exc:
+        except (LoopbackCoreError, ValueError, TypeError, AttributeError, KeyError) as exc:
             return f"Integrity validation exception: {exc}"
         return None
 
@@ -1043,6 +1248,7 @@ class DeltaLedger:
     ) -> DeltaRecord:
         """Append a verified or rejected DeltaRecord to the hash-chained ledger."""
         self.verify_integrity(strict=True)
+        existing_ids = {rec.delta_id for rec in self._records}
 
         if record is not None:
             if not isinstance(record, DeltaRecord):
@@ -1064,7 +1270,11 @@ class DeltaLedger:
             if source_code is None:
                 raise ValueError("append() requires either a DeltaRecord or source_code=...")
             next_index = len(self._records)
-            effective_id = f"delta_{next_index:04d}" if delta_id is None else delta_id
+            effective_id = (
+                _disambiguate_id(f"delta_{next_index:04d}", existing_ids)
+                if delta_id is None
+                else delta_id
+            )
             effective_step = next_index if step is None else step
             effective_desc = (
                 (0.0,) * self._anchor.contract.descriptor_dim
@@ -1112,9 +1322,14 @@ class DeltaLedger:
                 f"contract.descriptor_dim ({self._anchor.contract.descriptor_dim})"
             )
 
-        existing_ids = {rec.delta_id for rec in self._records}
         if built.delta_id in existing_ids:
-            raise ValueError(f"Duplicate delta_id in ledger: {built.delta_id!r}")
+            raise LedgerIntegrityError(f"Duplicate delta_id in ledger: {built.delta_id!r}")
+
+        if built.status in (DeltaStatus.ROLLED_BACK, DeltaStatus.PRUNED):
+            active_accepted_ids = {rec.delta_id for rec in self.accepted_deltas()}
+            _deactivated, target_err = _validate_deactivation_target(built, active_accepted_ids)
+            if target_err is not None:
+                raise LedgerIntegrityError(target_err)
 
         rec_hash = built.compute_record_hash()
         self._records.append(built)
@@ -1134,9 +1349,12 @@ class DeltaLedger:
 
         target = current_accepted[-1]
         next_idx = len(self._records)
-        rb_id = f"rollback_{next_idx:04d}_{target.delta_id}"
+        existing_ids = {rec.delta_id for rec in self._records}
+        rb_id = _disambiguate_id(f"rollback_{next_idx:04d}_{target.delta_id}", existing_ids)
+        base_meta = copy.deepcopy(target.metadata)
+        base_meta.pop("target_delta_id", None)
         rb_meta: dict[str, Any] = {
-            **copy.deepcopy(target.metadata),
+            **base_meta,
             "rollback_of": target.delta_id,
             "rollback_target_step": target.step,
             "rollback_reason": reason,
@@ -1196,43 +1414,57 @@ class DeltaLedger:
             raise TypeError(f"Expected Mapping for DeltaLedger, got {type(data).__name__}")
         schema_version = data.get("schema_version", _LEDGER_SCHEMA_VERSION)
         if isinstance(schema_version, bool) or schema_version != _LEDGER_SCHEMA_VERSION:
-            raise ValueError(f"Unsupported ledger schema_version: {schema_version!r}")
+            raise LedgerIntegrityError(f"Unsupported ledger schema_version: {schema_version!r}")
+
+        stored_genesis = _require_sha256_hex(data.get("genesis_hash"), "genesis_hash")
+        stored_head = _require_sha256_hex(data.get("head_hash"), "head_hash")
+
+        raw_anchor = data.get("anchor")
+        if not isinstance(raw_anchor, Mapping):
+            raise LedgerIntegrityError("Serialized DeltaLedger is missing valid 'anchor' mapping")
+        _require_sha256_hex(raw_anchor.get("sha256"), "anchor.sha256")
 
         try:
-            anchor = AnchorPolicy.from_dict(data["anchor"])
-        except LoopbackCoreError:
-            raise
-        except ValueError as exc:
-            if "sha256 mismatch" in str(exc):
-                raise LedgerIntegrityError(str(exc)) from exc
-            raise
+            anchor = AnchorPolicy.from_dict(raw_anchor)
+            config = LoopbackConfig.from_dict(data.get("config", {}))
+        except LoopbackCoreError as exc:
+            raise LedgerIntegrityError(str(exc)) from exc
+        except (KeyError, TypeError, ValueError) as exc:
+            raise LedgerIntegrityError(f"Invalid serialized ledger header: {exc}") from exc
 
-        config = LoopbackConfig.from_dict(data.get("config", {}))
         ledger = cls(anchor=anchor, config=config)
 
-        stored_genesis = data.get("genesis_hash")
-        if stored_genesis is not None and stored_genesis != ledger.genesis_hash():
+        if stored_genesis != ledger.genesis_hash():
             raise LedgerIntegrityError(
                 f"Ledger genesis_hash mismatch: expected {ledger.genesis_hash()}, "
                 f"got {stored_genesis!r}"
             )
 
-        raw_records = data.get("records", [])
+        if "records" not in data:
+            raise LedgerIntegrityError("Serialized DeltaLedger is missing required 'records' list")
+        raw_records = data["records"]
         if isinstance(raw_records, (str, bytes, bytearray)) or not isinstance(
             raw_records, Sequence
         ):
-            raise TypeError("Ledger 'records' must be a sequence of record mappings")
+            raise LedgerIntegrityError("Ledger 'records' must be a sequence of record mappings")
 
-        for raw_rec in raw_records:
-            rec = DeltaRecord.from_dict(raw_rec)
-            if rec.parent_hash == "":
+        for idx, raw_rec in enumerate(raw_records):
+            if not isinstance(raw_rec, Mapping):
                 raise LedgerIntegrityError(
-                    f"Serialized DeltaRecord {rec.delta_id!r} cannot have empty parent_hash"
+                    f"Serialized ledger records[{idx}] must be a Mapping, "
+                    f"got {type(raw_rec).__name__}"
                 )
-            ledger.append(rec)
+            _require_sha256_hex(raw_rec.get("record_hash"), f"records[{idx}].record_hash")
+            _require_sha256_hex(raw_rec.get("parent_hash"), f"records[{idx}].parent_hash")
+            try:
+                rec = DeltaRecord.from_dict(raw_rec)
+                ledger.append(rec)
+            except LedgerIntegrityError:
+                raise
+            except (LoopbackCoreError, KeyError, TypeError, ValueError) as exc:
+                raise LedgerIntegrityError(f"Invalid ledger record at index {idx}: {exc}") from exc
 
-        stored_head = data.get("head_hash")
-        if stored_head is not None and stored_head != ledger.head_hash():
+        if stored_head != ledger.head_hash():
             raise LedgerIntegrityError(
                 f"Ledger head_hash mismatch: expected {ledger.head_hash()}, got {stored_head!r}"
             )
@@ -1245,9 +1477,12 @@ class DeltaLedger:
         """Deserialize and cryptographically verify a DeltaLedger from a JSON string."""
         if not isinstance(raw, str):
             raise TypeError(f"Expected JSON str, got {type(raw).__name__}")
-        parsed = json.loads(raw)
+        try:
+            parsed = json.loads(raw)
+        except ValueError as exc:
+            raise LedgerIntegrityError(f"Invalid ledger JSON: {exc}") from exc
         if not isinstance(parsed, Mapping):
-            raise ValueError("Top-level ledger JSON must be an object")
+            raise LedgerIntegrityError("Top-level ledger JSON must be an object")
         return cls.from_dict(parsed)
 
     @classmethod
@@ -1309,13 +1544,27 @@ def compose_raw_outputs(
     for coord in range(dim):
         terms = [anchor_vec[coord]]
         for delta_vec, w_val in validated_deltas:
-            prod = w_val * delta_vec[coord]
+            try:
+                prod = w_val * delta_vec[coord]
+            except OverflowError as exc:
+                raise ContractViolationError(
+                    f"Overflow in weighted delta contribution at coordinate {coord}"
+                ) from exc
             if not math.isfinite(prod):
                 raise ContractViolationError(
                     f"Non-finite weighted delta contribution at coordinate {coord}"
                 )
             terms.append(prod)
-        total = math.fsum(terms)
+        try:
+            total = math.fsum(terms)
+        except OverflowError:
+            try:
+                exact_total = sum((Fraction(term) for term in terms), Fraction(0))
+                total = float(exact_total)
+            except OverflowError as exc:
+                raise ContractViolationError(
+                    f"Overflow in composed raw output at coordinate {coord}"
+                ) from exc
         if not math.isfinite(total):
             raise ContractViolationError(f"Non-finite composed raw output at coordinate {coord}")
         composed.append(0.0 if total == 0.0 else total)

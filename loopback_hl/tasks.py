@@ -35,6 +35,7 @@ from loopback_hl.core import (
     TaskContract,
     _normalize_json_value,
     _require_finite_float,
+    _require_float_sequence,
     _require_int,
 )
 
@@ -153,6 +154,15 @@ _ALLOWED_AST_NODES: Final[tuple[type[ast.AST], ...]] = (
 )
 
 
+_MAX_SOURCE_BYTES: Final[int] = 8192
+_MAX_SOURCE_LINES: Final[int] = 200
+_MAX_AST_NODES: Final[int] = 500
+_MAX_AST_DEPTH: Final[int] = 16
+_MAX_CYCLOMATIC_COMPLEXITY: Final[int] = 15
+_MAX_FUNCTION_DEFS: Final[int] = 4
+_MAX_STATIC_EXP_OR_SHIFT: Final[int] = 64
+
+
 def _safe_range(*args: int) -> range:
     """Bounded integer range helper blocking gigantic CPU/iteration loops."""
     if not (1 <= len(args) <= 3):
@@ -172,9 +182,12 @@ def _safe_pow(base: float, exp: float) -> float:
         raise ValueError("pow arguments must not be bool")
     if not isinstance(base, (int, float)) or not isinstance(exp, (int, float)):
         raise TypeError("pow arguments must be real numbers")
-    if abs(float(exp)) > 64.0:
-        raise ValueError(f"Exponent {exp} exceeds static safety cap 64")
-    result = float(base**exp)
+    if abs(float(exp)) > float(_MAX_STATIC_EXP_OR_SHIFT):
+        raise ValueError(f"Exponent {exp} exceeds static safety cap {_MAX_STATIC_EXP_OR_SHIFT}")
+    try:
+        result = float(base**exp)
+    except OverflowError as exc:
+        raise ValueError("Non-finite pow result") from exc
     if not math.isfinite(result):
         raise ValueError("Non-finite pow result")
     return result
@@ -235,8 +248,66 @@ _TRUSTED_MATH_SCALARS: Final[dict[str, Any]] = {
 }
 
 
+def _extract_numeric_constant(expr: ast.AST) -> int | float | None:
+    """Extract a static finite non-bool int/float literal (supporting unary +/-)."""
+    sign = 1
+    curr = expr
+    while isinstance(curr, ast.UnaryOp) and isinstance(curr.op, (ast.UAdd, ast.USub)):
+        if isinstance(curr.op, ast.USub):
+            sign = -sign
+        curr = curr.operand
+    if isinstance(curr, ast.Constant):
+        val = curr.value
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            return None
+        if not math.isfinite(float(val)):
+            return None
+        return sign * val
+    return None
+
+
+def _validate_pow_or_shift_op(op: ast.operator, rhs: ast.AST) -> None:
+    """Enforce static exponent/shift bounds on Pow (** / **=) and LShift/RShift (<< / >>)."""
+    if isinstance(op, ast.Pow):
+        exp_val = _extract_numeric_constant(rhs)
+        if exp_val is None:
+            raise ValueError(
+                "Exponentiation operator '**' requires a numeric constant exponent; "
+                "use pow(base, exp) for bounded dynamic exponents"
+            )
+        if abs(float(exp_val)) > float(_MAX_STATIC_EXP_OR_SHIFT):
+            raise ValueError(
+                f"Static exponent {exp_val} exceeds safety cap {_MAX_STATIC_EXP_OR_SHIFT}"
+            )
+    elif isinstance(op, (ast.LShift, ast.RShift)):
+        shift_val = _extract_numeric_constant(rhs)
+        if shift_val is None or isinstance(shift_val, bool) or not isinstance(shift_val, int):
+            raise ValueError("Bit-shift operators require an integer constant shift count")
+        if not (0 <= shift_val <= _MAX_STATIC_EXP_OR_SHIFT):
+            raise ValueError(
+                f"Bit-shift count {shift_val} must be in [0, {_MAX_STATIC_EXP_OR_SHIFT}]"
+            )
+
+
+def _module_level_stores_name(stmt: ast.stmt, target_name: str) -> bool:
+    """Return True if a non-FunctionDef module-level statement binds target_name."""
+    stack: list[ast.AST] = [stmt]
+    while stack:
+        curr = stack.pop()
+        if isinstance(curr, ast.FunctionDef):
+            continue
+        if (
+            isinstance(curr, ast.Name)
+            and isinstance(curr.ctx, ast.Store)
+            and curr.id == target_name
+        ):
+            return True
+        stack.extend(ast.iter_child_nodes(curr))
+    return False
+
+
 def _validate_trusted_ast(source_code: str, fn_name: str) -> ast.Module:
-    """Enforce default-deny AST node allowlist, zero-underscore rule, and safe attrs."""
+    """Enforce Layer-1/Layer-2 static POLA caps, AST allowlist, zero-underscore, and safe attrs."""
     if (
         not isinstance(fn_name, str)
         or not fn_name
@@ -247,22 +318,57 @@ def _validate_trusted_ast(source_code: str, fn_name: str) -> ast.Module:
         raise ValueError(f"Invalid policy entrypoint fn_name: {fn_name!r}")
     if not isinstance(source_code, str) or not source_code.strip():
         raise ValueError("Policy source_code must be a non-empty string")
-    if len(source_code.encode("utf-8")) > 8192:
-        raise ValueError("Policy source_code exceeds 8192-byte safety cap")
+    if len(source_code.encode("utf-8")) > _MAX_SOURCE_BYTES:
+        raise ValueError(f"Policy source_code exceeds {_MAX_SOURCE_BYTES}-byte safety cap")
+    if len(source_code.splitlines()) > _MAX_SOURCE_LINES:
+        raise ValueError(f"Policy source_code exceeds {_MAX_SOURCE_LINES}-line safety cap")
 
-    tree = ast.parse(source_code, filename="<trusted_policy>", mode="exec")
-    found_entrypoint = False
+    try:
+        tree = ast.parse(source_code, filename="<trusted_policy>", mode="exec")
+    except RecursionError as exc:
+        raise ValueError("Policy source_code exceeds AST nesting limit") from exc
 
-    for node in ast.walk(tree):
+    node_count = 0
+    max_depth = 0
+    cyclomatic_complexity = 1
+    function_def_count = 0
+
+    stack: list[tuple[ast.AST, int]] = [(tree, 1)]
+    while stack:
+        node, depth = stack.pop()
+        node_count += 1
+        if node_count > _MAX_AST_NODES:
+            raise ValueError(f"Policy AST exceeds {_MAX_AST_NODES}-node safety cap")
+        if depth > max_depth:
+            max_depth = depth
+        if max_depth > _MAX_AST_DEPTH:
+            raise ValueError(f"Policy AST depth ({max_depth}) exceeds {_MAX_AST_DEPTH}-level cap")
+
         if not isinstance(node, _ALLOWED_AST_NODES):
             raise ValueError(f"Disallowed AST node type: {type(node).__name__}")
+
+        if isinstance(node, (ast.If, ast.For, ast.IfExp)):
+            cyclomatic_complexity += 1
+        elif isinstance(node, ast.comprehension):
+            cyclomatic_complexity += 1 + len(node.ifs)
+        elif isinstance(node, ast.BoolOp):
+            cyclomatic_complexity += max(0, len(node.values) - 1)
+        if cyclomatic_complexity > _MAX_CYCLOMATIC_COMPLEXITY:
+            raise ValueError(
+                f"Policy McCabe cyclomatic complexity ({cyclomatic_complexity}) exceeds "
+                f"safety cap {_MAX_CYCLOMATIC_COMPLEXITY}"
+            )
+
         if isinstance(node, ast.FunctionDef):
+            function_def_count += 1
+            if function_def_count > _MAX_FUNCTION_DEFS:
+                raise ValueError(
+                    f"Policy function definition count exceeds safety cap {_MAX_FUNCTION_DEFS}"
+                )
             if node.decorator_list:
                 raise ValueError("Function decorators are disallowed in policy code")
             if node.name.startswith("_"):
                 raise ValueError(f"Leading-underscore function name disallowed: {node.name!r}")
-            if node.name == fn_name:
-                found_entrypoint = True
         elif isinstance(node, ast.arg):
             if node.arg.startswith("_"):
                 raise ValueError(f"Leading-underscore argument disallowed: {node.arg!r}")
@@ -270,16 +376,52 @@ def _validate_trusted_ast(source_code: str, fn_name: str) -> ast.Module:
             if node.id.startswith("_"):
                 raise ValueError(f"Leading-underscore identifier disallowed: {node.id!r}")
         elif isinstance(node, ast.keyword):
-            if node.arg is not None and node.arg.startswith("_"):
+            if node.arg is None:
+                raise ValueError("Keyword argument unpacking (**kwargs) is disallowed")
+            if node.arg.startswith("_"):
                 raise ValueError(f"Leading-underscore keyword disallowed: {node.arg!r}")
         elif isinstance(node, ast.Attribute):
             if node.attr.startswith("_") or node.attr not in _SAFE_CONTAINER_ATTRS:
                 raise ValueError(f"Disallowed attribute access: .{node.attr}")
         elif isinstance(node, ast.Expr) and not isinstance(node.value, ast.Constant):
             raise ValueError("Standalone expression statements must be docstrings/constants")
+        elif isinstance(node, ast.BinOp):
+            _validate_pow_or_shift_op(node.op, node.right)
+        elif isinstance(node, ast.AugAssign):
+            _validate_pow_or_shift_op(node.op, node.value)
 
-    if not found_entrypoint:
-        raise ValueError(f"Entrypoint function {fn_name!r} not found in source_code")
+        for child in ast.iter_child_nodes(node):
+            stack.append((child, depth + 1))
+
+    top_entrypoints: list[ast.FunctionDef] = []
+    for stmt in tree.body:
+        if isinstance(stmt, ast.FunctionDef):
+            if stmt.name == fn_name:
+                top_entrypoints.append(stmt)
+        elif _module_level_stores_name(stmt, fn_name):
+            raise ValueError(f"Module-level assignment to entrypoint {fn_name!r} is disallowed")
+
+    if not top_entrypoints:
+        raise ValueError(f"Top-level entrypoint function {fn_name!r} not found in source_code")
+    if len(top_entrypoints) > 1:
+        raise ValueError(f"Duplicate top-level entrypoint function {fn_name!r}")
+
+    entry_fn = top_entrypoints[0]
+    fn_args = entry_fn.args
+    if (
+        len(fn_args.posonlyargs) != 0
+        or len(fn_args.args) != 1
+        or fn_args.vararg is not None
+        or len(fn_args.kwonlyargs) != 0
+        or len(fn_args.kw_defaults) != 0
+        or fn_args.kwarg is not None
+        or len(fn_args.defaults) != 0
+    ):
+        raise ValueError(
+            f"Entrypoint function {fn_name!r} must accept exactly 1 positional parameter "
+            "with no defaults, varargs, or keyword-only parameters"
+        )
+
     return tree
 
 
@@ -305,7 +447,12 @@ def compile_trusted_policy(
         raise ValueError(f"Compiled object {fn_name!r} is not callable")
 
     def _evaluated_policy(obs: Sequence[float]) -> tuple[float, ...]:
-        obs_tuple = tuple(float(v) for v in obs)
+        obs_tuple = _require_float_sequence(
+            obs,
+            "obs",
+            min_len=1,
+            error_cls=ContractViolationError,
+        )
         raw_out = target_fn(obs_tuple)
         if isinstance(raw_out, (str, bytes, bytearray)) or not isinstance(raw_out, Sequence):
             raise ContractViolationError(

@@ -1088,3 +1088,459 @@ def test_defensive_validation_overloads_and_safe_builtin_caps() -> None:
     )
     with pytest.raises((ZeroDivisionError, ContractViolationError)):
         nan_policy((0.0, 0.0))
+
+
+# ===========================================================================
+# Test Group 8: White-Box Adversarial Numerical, Cryptographic & AST Regressions
+# ===========================================================================
+
+
+def test_content_prior_reader_near_dbl_max_descriptor_preserves_direction() -> None:
+    recs = [
+        DeltaRecord(
+            "d0",
+            0,
+            "def delta(obs):\n    return [0.1]\n",
+            "delta",
+            "",
+            (1.5e308, 1.5e308, 0.0, 0.0),
+            5,
+            1,
+            0.0,
+            1.0,
+            1.0,
+            0.0,
+            DeltaStatus.ACCEPTED,
+            "2026-12-26T23:00:00Z",
+            "a" * 64,
+        ),
+        DeltaRecord(
+            "d1",
+            1,
+            "def delta(obs):\n    return [-0.1]\n",
+            "delta",
+            "",
+            (-1.5e308, -1.5e308, 0.0, 0.0),
+            5,
+            1,
+            0.0,
+            1.0,
+            1.0,
+            0.0,
+            DeltaStatus.ACCEPTED,
+            "2026-12-26T23:00:00Z",
+            "b" * 64,
+        ),
+    ]
+    cfg = LoopbackConfig(decay_lambda=1.0, reader_temperature=1.0)
+    out = ContentPriorReader.allocate_weights(recs, cfg, query=(2.0, 2.0, 0.0, 0.0))
+    assert len(out) == 2
+    assert out[0][0].delta_id == "d0"
+    assert out[0][1] > out[1][1]
+
+    # Exact unit-RMS key k_0 = [sqrt(2), sqrt(2), 0, 0] -> z_0 = +2*sqrt(2), z_1 = -2*sqrt(2).
+    expected_w0 = 2.0 / (1.0 + math.exp(-4.0 * math.sqrt(2.0)))
+    assert out[0][1] == pytest.approx(expected_w0, rel=1e-13)
+    assert math.fsum(w for _r, w in out) == pytest.approx(2.0, rel=1e-14)
+
+
+def test_content_prior_reader_monotonic_logit_clamping_and_query_fsum_overflow_proof() -> None:
+    cfg_tight = LoopbackConfig(decay_lambda=1.0, reader_temperature=1e-10, max_active_deltas=1)
+    recs = [
+        DeltaRecord(
+            "weaker",
+            0,
+            "def delta(obs):\n    return [0.1]\n",
+            "delta",
+            "",
+            (1.0, 0.0, 0.0, 0.0),
+            5,
+            1,
+            0.0,
+            1.0,
+            1.0,
+            0.0,
+            DeltaStatus.ACCEPTED,
+            "2026-12-26T23:00:00Z",
+            "a" * 64,
+        ),
+        DeltaRecord(
+            "stronger",
+            1,
+            "def delta(obs):\n    return [0.2]\n",
+            "delta",
+            "",
+            (0.0, 1.0, 0.0, 0.0),
+            5,
+            1,
+            0.0,
+            1.0,
+            1.0,
+            0.0,
+            DeltaStatus.ACCEPTED,
+            "2026-12-26T23:00:00Z",
+            "b" * 64,
+        ),
+    ]
+
+    # Both logits exceed 1e300 (1e307 vs +inf): monotonic clamping prevents order inversion.
+    cfg_two = LoopbackConfig(decay_lambda=1.0, reader_temperature=1e-10)
+    both_clamped = ContentPriorReader.allocate_weights(
+        recs, cfg_two, query=(1e297, 1e300, 0.0, 0.0)
+    )
+    assert both_clamped[1][1] >= both_clamped[0][1]
+    top_one = ContentPriorReader.allocate_weights(recs, cfg_tight, query=(1e297, 1e300, 0.0, 0.0))
+    assert len(top_one) == 1 and top_one[0][0].delta_id == "stronger"
+
+    # Unclamped weaker (~5e299 < 1e300) vs overflowed stronger (clamped at 1e300): stronger wins.
+    split_clamp = ContentPriorReader.allocate_weights(recs, cfg_two, query=(5e289, 1e300, 0.0, 0.0))
+    assert split_clamp[1][1] == pytest.approx(2.0, rel=1e-14)
+    assert split_clamp[0][1] == 0.0
+
+    # Large q_max AND large tau cancel cleanly without spurious intermediate overflow.
+    cfg_large_tau = LoopbackConfig(decay_lambda=1.0, reader_temperature=1.5e308)
+    cancelled = ContentPriorReader.allocate_weights(
+        recs, cfg_large_tau, query=(1.5e308, 0.0, 0.0, 0.0)
+    )
+    expected_cancel_w0 = 2.0 / (1.0 + math.exp(-1.0 / math.sqrt(1.0 + 4.0 * 1e-6)))
+    assert cancelled[0][1] == pytest.approx(expected_cancel_w0, rel=1e-14)
+
+    # Near-DBL_MAX multi-coordinate query must never raise OverflowError in math.fsum.
+    ones_rec = [
+        DeltaRecord(
+            "d_ones",
+            0,
+            "def delta(obs):\n    return [0.1]\n",
+            "delta",
+            "",
+            (1.0,) * 8,
+            5,
+            1,
+            0.0,
+            1.0,
+            1.0,
+            0.0,
+            DeltaStatus.ACCEPTED,
+            "2026-12-26T23:00:00Z",
+            "c" * 64,
+        )
+    ]
+    alloc_huge_q = ContentPriorReader.allocate_weights(
+        ones_rec,
+        LoopbackConfig(decay_lambda=0.75),
+        query=(1.5e308,) * 8,
+    )
+    assert len(alloc_huge_q) == 1
+    assert alloc_huge_q[0][1] == pytest.approx(0.75, rel=1e-14)
+
+
+def test_compose_raw_outputs_catches_fsum_and_product_overflow_as_contract_violation() -> None:
+    contract_1d = TaskContract(name="t1d", obs_dim=2, action_dim=1, output_mode="continuous")
+    with pytest.raises(ContractViolationError):
+        compose_raw_outputs([1.5e308], [([1.5e308], 1.0)])
+    with pytest.raises(ContractViolationError):
+        compose_raw_outputs([1e308], [([1e308], 1.0)], contract=contract_1d)
+    with pytest.raises(ContractViolationError):
+        compose_raw_outputs([0.0], [([1e308], 10.0)], contract=contract_1d)
+
+    # Exact Shewchuk cancellation remaining within finite float64 bounds still succeeds.
+    cancelled = compose_raw_outputs(
+        [1.5e308],
+        [([1.5e308], 1.0), ([-1.6e308], 1.0)],
+        contract=contract_1d,
+    )
+    assert cancelled == pytest.approx((1.4e308,), rel=1e-14)
+
+
+def test_delta_ledger_from_dict_blocks_tail_truncation_anchor_swap_and_missing_keys() -> None:
+    tc = TaskContract("t", 2, 1, "continuous", descriptor_dim=4)
+    anchor = AnchorPolicy(tc, "def anchor_h0(obs):\n    return [0.0]\n")
+    ledger = DeltaLedger(anchor)
+    ledger.append(source_code="def delta(obs):\n    return [0.5]\n", delta_id="brittle_delta")
+    ledger.rollback_last_accepted("failed robustness audit")
+    assert ledger.accepted_deltas() == ()
+
+    # Attack 1: Tail-truncate ROLLED_BACK tombstone and strip head_hash.
+    truncated = ledger.to_dict()
+    truncated["records"].pop()
+    del truncated["head_hash"]
+    with pytest.raises(LedgerIntegrityError):
+        DeltaLedger.from_dict(truncated)
+
+    # Attack 2: Swap anchor source_code, blank anchor sha256="", and strip genesis_hash/head_hash.
+    forged_anchor = DeltaLedger(anchor).to_dict()
+    forged_anchor["anchor"]["source_code"] = "def anchor_h0(obs):\n    return [999.0]\n"
+    forged_anchor["anchor"]["sha256"] = ""
+    del forged_anchor["genesis_hash"]
+    del forged_anchor["head_hash"]
+    with pytest.raises(LedgerIntegrityError):
+        DeltaLedger.from_dict(forged_anchor)
+
+    # Stripping record_hash, required keys, or malformed field types -> LedgerIntegrityError.
+    base_d = ledger.to_dict()
+
+    no_rec_hash = json.loads(json.dumps(base_d))
+    del no_rec_hash["records"][0]["record_hash"]
+    with pytest.raises(LedgerIntegrityError):
+        DeltaLedger.from_dict(no_rec_hash)
+
+    no_parent = json.loads(json.dumps(base_d))
+    del no_parent["records"][0]["parent_hash"]
+    with pytest.raises(LedgerIntegrityError):
+        DeltaLedger.from_dict(no_parent)
+
+    no_records_key = json.loads(json.dumps(base_d))
+    del no_records_key["records"]
+    with pytest.raises(LedgerIntegrityError):
+        DeltaLedger.from_dict(no_records_key)
+
+    str_descriptor = json.loads(json.dumps(base_d))
+    str_descriptor["records"][0]["descriptor"] = ""
+    with pytest.raises(LedgerIntegrityError):
+        DeltaLedger.from_dict(str_descriptor)
+
+    with pytest.raises(LedgerIntegrityError):
+        DeltaLedger.from_json("[]")
+    with pytest.raises(LedgerIntegrityError):
+        DeltaLedger.from_json("{bad json")
+
+    # Standalone TaskContract.from_dict / AnchorPolicy.from_dict convert missing keys to ValueError.
+    with pytest.raises(ValueError, match="Missing required TaskContract field"):
+        TaskContract.from_dict({"name": "missing_dims"})
+    with pytest.raises(ValueError, match="Missing required AnchorPolicy field"):
+        AnchorPolicy.from_dict({"source_code": "def anchor_h0(obs):\n    return [0.0]\n"})
+
+
+def test_delta_ledger_disambiguates_auto_delta_id_and_rollback_id_collisions() -> None:
+    tc = TaskContract("t", 2, 1, "continuous", descriptor_dim=4)
+    ledger = DeltaLedger(AnchorPolicy(tc, "def anchor_h0(obs):\n    return [0.0]\n"))
+
+    # Custom ID pre-occupying future auto-ID slot delta_0001.
+    first = ledger.append(
+        source_code="def delta(obs):\n    return [0.1]\n",
+        delta_id="delta_0001",
+    )
+    assert first.delta_id == "delta_0001"
+    auto_second = ledger.append(source_code="def delta(obs):\n    return [0.15]\n")
+    assert auto_second.delta_id == "delta_0001_1"
+
+    # Explicit duplicate delta_id must raise LedgerIntegrityError (subclass of ValueError).
+    with pytest.raises(LedgerIntegrityError, match="Duplicate delta_id"):
+        ledger.append(
+            source_code="def delta(obs):\n    return [0.2]\n",
+            delta_id="delta_0001",
+        )
+
+    # Pre-occupying rollback_0003_delta_0001_1 before calling rollback_last_accepted.
+    ledger.append(
+        source_code="def delta(obs):\n    return [0.2]\n",
+        delta_id="rollback_0003_delta_0001_1",
+        descriptor=(),
+        cyclomatic_complexity=1,
+        status=DeltaStatus.REJECTED_AUDIT,
+    )
+    rb = ledger.rollback_last_accepted("regression")
+    assert rb is not None
+    assert rb.delta_id == "rollback_0003_delta_0001_1_1"
+    assert ledger.verify_integrity(strict=True) is True
+
+
+def test_delta_ledger_pre_validates_rolled_back_and_pruned_targets_without_bricking() -> None:
+    tc = TaskContract("t", 2, 1, "continuous", descriptor_dim=4)
+    ledger = DeltaLedger(AnchorPolicy(tc, "def anchor_h0(obs):\n    return [0.0]\n"))
+
+    # Invalid ROLLED_BACK target must raise LedgerIntegrityError BEFORE mutating _records.
+    with pytest.raises(LedgerIntegrityError):
+        ledger.append(
+            source_code="def delta(obs):\n    return [0.1]\n",
+            status=DeltaStatus.ROLLED_BACK,
+            metadata={"rollback_of": "does_not_exist"},
+        )
+    assert list(ledger.records) == []
+    assert ledger.verify_integrity(strict=True) is True
+    assert ledger.to_dict()["records"] == []
+
+    # Missing target metadata on ROLLED_BACK also fails cleanly without mutating ledger.
+    with pytest.raises(LedgerIntegrityError):
+        ledger.append(
+            source_code="def delta(obs):\n    return [0.1]\n",
+            status=DeltaStatus.ROLLED_BACK,
+            metadata={},
+        )
+    assert list(ledger.records) == []
+
+    d_acc = ledger.append(source_code="def delta(obs):\n    return [0.25]\n", delta_id="acc_0")
+    d_rej = ledger.append(
+        source_code="import os\n",
+        delta_id="rej_0",
+        fn_name="_bad",
+        descriptor=(),
+        cyclomatic_complexity=0,
+        status=DeltaStatus.REJECTED_POLA,
+    )
+
+    # Cannot roll back a REJECTED_POLA record.
+    with pytest.raises(LedgerIntegrityError):
+        ledger.append(
+            source_code="def delta(obs):\n    return [0.0]\n",
+            status=DeltaStatus.ROLLED_BACK,
+            metadata={"rollback_of": d_rej.delta_id},
+        )
+    assert [r.delta_id for r in ledger.records] == [d_acc.delta_id, d_rej.delta_id]
+    assert ledger.verify_integrity(strict=True) is True
+
+    # Standalone proposal-time PRUNED record (without target_delta_id/rollback_of) is allowed.
+    pruned_standalone = ledger.append(
+        source_code="def delta(obs):\n    return [0.05]\n",
+        delta_id="pruned_proposal",
+        descriptor=(),
+        cyclomatic_complexity=1,
+        status=DeltaStatus.PRUNED,
+    )
+    assert pruned_standalone.status == DeltaStatus.PRUNED
+    assert [r.delta_id for r in ledger.accepted_deltas()] == [d_acc.delta_id]
+
+    # Targeted PRUNED with bogus target fails cleanly; targeted PRUNED on active ACCEPTED succeeds.
+    with pytest.raises(LedgerIntegrityError):
+        ledger.append(
+            source_code="def delta(obs):\n    return [0.05]\n",
+            status=DeltaStatus.PRUNED,
+            metadata={"target_delta_id": "bogus_target"},
+        )
+    pruned_active = ledger.append(
+        source_code=d_acc.source_code,
+        status=DeltaStatus.PRUNED,
+        metadata={"target_delta_id": d_acc.delta_id},
+    )
+    assert pruned_active.status == DeltaStatus.PRUNED
+    assert ledger.accepted_deltas() == ()
+
+    # Double-deactivation (rolling back already-pruned acc_0) is rejected cleanly.
+    with pytest.raises(LedgerIntegrityError):
+        ledger.append(
+            source_code=d_acc.source_code,
+            status=DeltaStatus.ROLLED_BACK,
+            metadata={"rollback_of": d_acc.delta_id},
+        )
+    assert ledger.verify_integrity(strict=True) is True
+
+
+def test_delta_ledger_in_memory_type_tamper_and_config_type_guards() -> None:
+    tc = TaskContract("t", 2, 1, "continuous", descriptor_dim=4)
+    ledger = DeltaLedger(AnchorPolicy(tc, "def anchor_h0(obs):\n    return [0.0]\n"))
+
+    # Config type guards on empty and populated ledgers.
+    bad_configs: tuple[Any, ...] = ("bad", 123, {})
+    for bad_cfg in bad_configs:
+        with pytest.raises(TypeError):
+            ledger.remaining_complexity_budget(config=bad_cfg)
+        with pytest.raises(TypeError):
+            ledger.active_complexity(config=bad_cfg)
+        with pytest.raises(TypeError):
+            ledger.active_weighted_deltas(config=bad_cfg)
+
+    rec = ledger.append(source_code="def delta(obs):\n    return [0.1]\n")
+    snapshot = ledger.to_dict()
+
+    # Tampering source_code=None via object.__setattr__ returns False (not AttributeError).
+    tampered_src = DeltaLedger.from_dict(snapshot)
+    object.__setattr__(tampered_src.records[0], "source_code", None)
+    assert tampered_src.verify_integrity(strict=False) is False
+    with pytest.raises(LedgerIntegrityError):
+        tampered_src.verify_integrity(strict=True)
+
+    # Tampering anchor source_code=None or contract.obs_dim=-1 via object.__setattr__.
+    tampered_anchor = DeltaLedger.from_dict(snapshot)
+    object.__setattr__(tampered_anchor.anchor, "source_code", None)
+    assert tampered_anchor.verify_integrity(strict=False) is False
+
+    tampered_contract = DeltaLedger.from_dict(snapshot)
+    object.__setattr__(tampered_contract.anchor.contract, "obs_dim", -1)
+    assert tampered_contract.verify_integrity(strict=False) is False
+    assert rec.delta_id == "delta_0000"
+
+
+def test_compile_trusted_policy_rejects_nan_inf_bool_str_bytes_and_empty_obs() -> None:
+    fn = compile_trusted_policy(get_task("quantized_corridor").default_anchor().source_code)
+    invalid_observations: tuple[Any, ...] = (
+        [0.0, float("nan"), 0.0, 0.0, 0.0, 0.0],
+        [0.0, float("inf"), 0.0, 0.0, 0.0, 0.0],
+        [0.0, float("-inf"), 0.0, 0.0, 0.0, 0.0],
+        [False, True, False, False, False, False],
+        "012345",
+        b"012345",
+        [],
+        (),
+    )
+    for bad_obs in invalid_observations:
+        with pytest.raises(ContractViolationError):
+            fn(bad_obs)
+
+
+def test_validate_trusted_ast_enforces_layer1_caps_entrypoint_arity_and_pow_shift_bounds() -> None:
+    # Valid bounded static Pow / LShift / RShift compile and evaluate accurately.
+    valid_ops = compile_trusted_policy(
+        "def delta(obs):\n"
+        "    sq = obs[0] ** 2\n"
+        "    inv = 2.0 ** -2\n"
+        "    mask = float((1 << 4) + (16 >> 2))\n"
+        "    return [sq + inv + mask]\n",
+        "delta",
+    )
+    assert valid_ops((3.0,)) == pytest.approx((9.0 + 0.25 + 20.0,), rel=1e-14)
+
+    # Disallowed unbounded or dynamic Pow / LShift / RShift (both BinOp and AugAssign).
+    bad_pow_shift_sources = (
+        "def delta(obs):\n    return [float(2 ** 100)]\n",
+        "def delta(obs):\n    return [float(2 ** -65)]\n",
+        "def delta(obs):\n    n = 4\n    return [float(2 ** n)]\n",
+        "def delta(obs):\n    x = 2.0\n    x **= 100\n    return [x]\n",
+        "def delta(obs):\n    return [float(1 << 100)]\n",
+        "def delta(obs):\n    return [float(1 >> 100)]\n",
+        "def delta(obs):\n    return [float(1 << -1)]\n",
+        "def delta(obs):\n    return [float(1 << 1.5)]\n",
+        "def delta(obs):\n    s = 2\n    return [float(1 << s)]\n",
+        "def delta(obs):\n    x = 1\n    x <<= 65\n    return [float(x)]\n",
+    )
+    for src in bad_pow_shift_sources:
+        with pytest.raises(ValueError):
+            compile_trusted_policy(src, "delta")
+
+    # Layer-1 caps: >200 lines, >500 AST nodes, >16 AST depth, >15 cyclomatic complexity, >4 defs.
+    too_many_lines = "def delta(obs):\n" + "    x = 1.0\n" * 205 + "    return [x]\n"
+    too_many_nodes = "def delta(obs):\n    return [" + " + ".join("1.0" for _ in range(260)) + "]\n"
+    too_deep_ast = "def delta(obs):\n    return [" + "(" * 16 + "obs[0]" + " + 1.0)" * 16 + "]\n"
+    too_complex = (
+        "def delta(obs):\n    x = obs[0]\n"
+        + "".join(f"    if x > {idx}:\n        x += 0.1\n" for idx in range(16))
+        + "    return [x]\n"
+    )
+    too_many_defs = (
+        "".join(f"def h{idx}(v):\n    return v\n" for idx in range(4))
+        + "def delta(obs):\n    return [h0(obs[0])]\n"
+    )
+    for capped_src in (
+        too_many_lines,
+        too_many_nodes,
+        too_deep_ast,
+        too_complex,
+        too_many_defs,
+    ):
+        with pytest.raises(ValueError):
+            compile_trusted_policy(capped_src, "delta")
+
+    # Top-level 1-arg signature & anti-spoofing rules.
+    bad_entrypoint_sources = (
+        "def delta():\n    return [0.0]\n",
+        "def delta(obs, extra):\n    return [0.0]\n",
+        "def delta(obs=1.0):\n    return [0.0]\n",
+        "def delta(*obs):\n    return [0.0]\n",
+        "def delta(**obs):\n    return [0.0]\n",
+        "def delta(obs, /):\n    return [0.0]\n",
+        "def delta(*, obs):\n    return [0.0]\n",
+        "def outer(obs):\n    def delta(x):\n        return [x[0]]\n    return delta(obs)\n",
+        "def delta(obs):\n    return [0.0]\ndelta = abs\n",
+    )
+    for bad_ep in bad_entrypoint_sources:
+        with pytest.raises(ValueError):
+            compile_trusted_policy(bad_ep, "delta")
