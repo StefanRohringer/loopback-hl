@@ -1,0 +1,112 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "loopback-hl"
+version = "0.1.0"
+description = "Loopback residual decay, Heuristic Learning, and CAIS role-separated harnesses to compile agent loops into verified, zero-token Python code."
+readme = { text = "Stop patching heuristics blindly. loopback-hl combines Loopback residual decay, Heuristic Learning, and CAIS role-separated harnesses to compile brittle agent loops into verified, zero-token code that survives noise & shift.", content-type = "text/markdown" }
+requires-python = ">=3.10"
+license = "MIT"
+authors = [
+    { name = "Stefan Rohringer" },
+]
+keywords = [
+    "cais",
+    "heuristic-learning",
+    "loopback-transformer",
+    "pola",
+    "program-synthesis",
+    "robustness",
+    "safety-harness",
+    "zero-token-policy",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Security",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "coverage>=7.6",
+    "mypy>=1.11",
+    "pytest>=8.0",
+    "ruff>=0.8",
+]
+
+[project.scripts]
+loopback-hl = "loopback_hl.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["loopback_hl"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+xfail_strict = true
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_unreachable = true
+warn_unused_configs = true
+pretty = true
+packages = ["loopback_hl"]
+
+[[tool.mypy.overrides]]
+module = ["pytest"]
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "S", "RUF"]
+ignore = [
+    # Allow standard mathematical notation (en-dash, minus, multiplication, Greek symbols)
+    # in strings, docstrings, and comments across equations and plot labels.
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    # Deterministic non-cryptographic seeded PRNG (random.Random) is required for reproducible RL/control episodes.
+    "S311",
+    # Isolated subprocess invocations ([sys.executable, "-I", ...]) with shell=False are core to the POLA sandbox & compiler verifier; S602 (shell=True) remains enforced.
+    "S603",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"loopback_hl/core.py" = ["S102"]
+"loopback_hl/tasks.py" = ["S102"]
+"loopback_hl/harness.py" = ["S102"]
+"loopback_hl/compiler.py" = ["S102"]
+"benchmarks/**/*.py" = ["S102"]
+"examples/**/*.py" = ["S102", "S310"]
+"tests/**/*.py" = ["S101", "S102", "S108"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.coverage.run]
+source = ["loopback_hl"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
