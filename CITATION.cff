@@ -2,9 +2,12 @@ cff-version: "1.2.0"
 message: "If you use loopback-hl in academic or industrial work, please cite this software and the foundational works listed under references."
 title: "loopback-hl: Loopback Residual Decay, Heuristic Learning, and CAIS Role-Separated Harnesses for Verified Zero-Token Policies"
 type: software
-version: "0.2.0"
+version: "1.0.0"
 date-released: "2026-12-27"
 license: "MIT"
+license-url: "https://opensource.org/licenses/MIT"
+repository-code: "https://github.com/StefanRohringer/loopback-hl"
+url: "https://github.com/StefanRohringer/loopback-hl"
 authors:
   - family-names: "Rohringer"
     given-names: "Stefan"
@@ -33,7 +36,7 @@ references:
         given-names: "Junjie"
     year: 2026
     url: "https://arxiv.org/abs/2611.07226"
-    notes: "arXiv:2611.07226v1 (CC BY 4.0); reference code yancyou/Loopback (MIT)"
+    notes: "arXiv:2611.07226v1 (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/); reference code https://github.com/yancyou/Loopback (MIT)"
   - type: article
     title: "Intelligence as a Resource"
     authors:
@@ -41,7 +44,7 @@ references:
         given-names: "Sebastien"
     year: 2026
     url: "https://arxiv.org/abs/2612.04545"
-    notes: "arXiv:2612.04545v2 (CC BY 4.0)"
+    notes: "arXiv:2612.04545v2 (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/)"
   - type: article
     title: "Beating Neural Nets with Code"
     authors:
@@ -55,6 +58,7 @@ references:
       - family-names: "Drexler"
         given-names: "K. Eric"
     year: 2019
+    url: "https://www.fhi.ox.ac.uk/reframing/"
     institution:
       name: "Future of Humanity Institute, University of Oxford"
   - type: report
@@ -67,6 +71,7 @@ references:
       - family-names: "Shapiro"
         given-names: "Jonathan"
     year: 2005
+    url: "https://srl.cs.jhu.edu/pubs/SRL2003-02.pdf"
     institution:
       name: "Johns Hopkins University Systems Research Lab"
   - type: generic
@@ -77,3 +82,4 @@ references:
       - family-names: "Drexler"
         given-names: "K. Eric"
     year: 1988
+    url: "https://papers.agoric.com/papers/agoricpapers/aos/"

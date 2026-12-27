@@ -2,6 +2,8 @@
 
 > **Stop patching heuristics blindly.** **`loopback-hl`** combines **Loopback residual decay**, **Heuristic Learning**, and **CAIS role-separated harnesses** to compile brittle agent loops into verified, zero-token Python code that survives sensor noise, sticky actions, and distribution shift.
 
+[![Release: v1.0.0](https://img.shields.io/badge/Release-v1.0.0-6366F1.svg)](https://github.com/StefanRohringer/loopback-hl/releases/tag/v1.0.0)
+[![CI](https://github.com/StefanRohringer/loopback-hl/actions/workflows/ci.yml/badge.svg)](https://github.com/StefanRohringer/loopback-hl/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0EA5E9.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB.svg)](pyproject.toml)
 [![Runtime Dependencies: 0](https://img.shields.io/badge/Runtime%20Dependencies-0%20(100%25%20Stdlib)-10B981.svg)](pyproject.toml)
@@ -109,19 +111,19 @@ All results below are reproducibly generated via `python3 -m loopback_hl benchma
 
 ---
 
-## Live Local LLM Evaluation (`v0.2.0` — `Qwen3.5-9B-Q4_K_M` Auto-Delta)
+## Live Local LLM Evaluation (`v1.0.0` — `Qwen3.5-9B-Q4_K_M` Auto-Delta)
 
-`loopback-hl` v0.2.0 includes a zero-dependency OpenAI-compatible / local LLM backend ([`loopback_hl/llm.py`](loopback_hl/llm.py)) supporting **Ollama**, **llama.cpp `llama-server`**, **vLLM**, and **LM Studio** out of the box (including `<think>...</think>` stripping, AST-verified benign `math` normalization, and secret-scrubbed errors).
+`loopback-hl` v1.0.0 includes a zero-dependency OpenAI-compatible / local LLM backend ([`loopback_hl/llm.py`](loopback_hl/llm.py)) supporting **Ollama**, **llama.cpp `llama-server`**, **vLLM**, and **LM Studio** out of the box (including `<think>...</think>` stripping, AST-verified benign `math` normalization, and secret-scrubbed errors).
 
 ### Auto-Delta Mode (`--builder-mode auto_delta`)
-Small open-weights models struggle when asked to hand-craft scaled residual corrections $\delta_i(x)$ on top of an existing ledger. In **Auto-Delta mode** (default in v0.2.0), the LLM writes a normal full Python policy `def policy(obs):`, and `synthesize_auto_delta()` automatically wraps verified POLA-compliant code into an exact **convex exponential moving average (EMA)** Loopback residual:
+Small open-weights models struggle when asked to hand-craft scaled residual corrections $\delta_i(x)$ on top of an existing ledger. In **Auto-Delta mode** (default in v1.0.0), the LLM writes a normal full Python policy `def policy(obs):`, and `synthesize_auto_delta()` automatically wraps verified POLA-compliant code into an exact **convex exponential moving average (EMA)** Loopback residual:
 
 $$h_k(x) = \lambda^k\,\text{cand}_0(x) + \sum_{i=1}^{k} (1 - \lambda)\,\lambda^{k-i}\,\text{cand}_i(x), \qquad \sum \text{weights} \equiv 1.0.$$
 
 Every accepted update blends smoothly with prior verified controllers without gain blow-up, while hostile payloads (`import os`, `os.environ`, syntax truncations) are never wrapped and fail the 6-Layer POLA Gate before execution.
 
 ### Paired 6-Step Live A/B Proof Across 4 Tasks (Incl. 10-D Nonlinear Rocket Lander)
-Using **`Qwen3.5-9B-Q4_K_M.gguf`** (4-bit quantized, Apache-2.0, `llama.cpp`, `temperature=0.0`, `enable_thinking=false`), we generated **24 live iterative policies (`13,842` real tokens)** across 4 benchmarks — the 3 core tasks plus the complex 10-D nonlinear 2D precision lander [`sensor_fusion_lander`](loopback_hl/complex_tasks.py) (wind shear, engine thrust degradation, 25% sticky valves, quantized `161.5` radar cliff). Both **WITHOUT `loopback-hl`** (naive clean-split overwrite) and **WITH `loopback-hl` (Auto-Delta EMA + CAIS + 6-Layer POLA + 5-Class Auditor)** evaluated the **exact same live Qwen code stream** on identical held-out clean and 5-class perturbed splits ([benchmarks/results/qwen35_9b_comparison.json](benchmarks/results/qwen35_9b_comparison.json)):
+Using **`Qwen3.5-9B-Q4_K_M.gguf`** (4-bit quantized, [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), [`llama.cpp`](https://github.com/ggml-org/llama.cpp), `temperature=0.0`, `enable_thinking=false`), we generated **24 live iterative policies (`13,842` real tokens)** across 4 benchmarks — the 3 core tasks plus the complex 10-D nonlinear 2D precision lander [`sensor_fusion_lander`](loopback_hl/complex_tasks.py) (wind shear, engine thrust degradation, 25% sticky valves, quantized `161.5` radar cliff). Both **WITHOUT `loopback-hl`** (naive clean-split overwrite) and **WITH `loopback-hl` (Auto-Delta EMA + CAIS + 6-Layer POLA + 5-Class Auditor)** evaluated the **exact same live Qwen code stream** on identical held-out clean and 5-class perturbed splits ([benchmarks/results/qwen35_9b_comparison.json](benchmarks/results/qwen35_9b_comparison.json)):
 
 ![Live Qwen 3.5 9B Q4_K_M Comparison](assets/qwen35_9b_comparison.svg)
 
@@ -144,7 +146,7 @@ Using **`Qwen3.5-9B-Q4_K_M.gguf`** (4-bit quantized, Apache-2.0, `llama.cpp`, `t
 ```bash
 pip install -e .
 python3 -m loopback_hl --version
-# loopback-hl 0.2.0
+# loopback-hl 1.0.0
 ```
 
 ### 1. Run the Offline CAIS Synthesis Pipeline & Compile a Zero-Token Policy
@@ -219,14 +221,15 @@ print(f"Accepted={summary.accepted_count}, Robustness={summary.final_audit.robus
 
 ## Citations & Scholarly Attribution
 
-Full license provenance, **CC BY 4.0** attributions, clean-room engineering records, and our 13-registry naming audit are documented in [NOTICE](NOTICE), [CITATION.cff](CITATION.cff), and [docs/compliance_and_naming.md](docs/compliance_and_naming.md).
+Full license provenance, [**CC BY 4.0**](https://creativecommons.org/licenses/by/4.0/) attributions, clean-room engineering records, and our 13-registry naming audit are documented in [NOTICE](NOTICE), [CITATION.cff](CITATION.cff), and [docs/compliance_and_naming.md](docs/compliance_and_naming.md).
 
 ```bibtex
 @software{rohringer2026loopbackhl,
   author  = {Rohringer, Stefan},
   title   = {{loopback-hl}: Loopback Residual Decay, Heuristic Learning, and {CAIS} Role-Separated Harnesses for Verified Zero-Token Policies},
   year    = {2026},
-  version = {0.2.0},
+  version = {1.0.0},
+  url     = {https://github.com/StefanRohringer/loopback-hl},
   license = {MIT}
 }
 
@@ -258,7 +261,15 @@ Full license provenance, **CC BY 4.0** attributions, clean-room engineering reco
 
 ---
 
-## License & Trademark Non-Affiliation Disclaimer
+## License, Provenance & Trademark Non-Affiliation
 
-- **Software License:** Released under the [MIT License](LICENSE) (`Copyright (c) 2026 Stefan Rohringer`).
-- **Trademark Non-Affiliation:** `loopback-hl` (Python package `loopback_hl`) is an independent open-source research project and is **not affiliated with**, endorsed by, or sponsored by the **OpenJS Foundation** (`LoopBack`® Node.js API framework) or **Rogue Amoeba Software, Inc.** (`Loopback`® macOS audio-routing software).
+| Component / Reference | License | Source & Legal Documentation |
+| :--- | :--- | :--- |
+| **`loopback-hl` (`loopback_hl`)** | [**MIT License**](LICENSE) ([OSI Text](https://opensource.org/licenses/MIT)) | `Copyright (c) 2026 Stefan Rohringer` · 100% pure Python stdlib (`dependencies = []`) |
+| **Loopback Depth-Memory Theory** | [**CC BY 4.0**](https://creativecommons.org/licenses/by/4.0/) / [**MIT**](https://opensource.org/licenses/MIT) | Ouyang et al. (2026), [`arXiv:2611.07226`](https://arxiv.org/abs/2611.07226); companion reference [`yancyou/Loopback`](https://github.com/yancyou/Loopback) (zero code copied) |
+| **CAIS & POLA Security Architecture** | [**CC BY 4.0**](https://creativecommons.org/licenses/by/4.0/) | Krier (2026), [`arXiv:2612.04545`](https://arxiv.org/abs/2612.04545); Drexler (2019), [*Reframing Superintelligence*](https://www.fhi.ox.ac.uk/reframing/); Miller et al. (2005), [*Capability Myths Demolished*](https://srl.cs.jhu.edu/pubs/SRL2003-02.pdf) |
+| **Heuristic Learning Motivation** | Clean-Room Citation (`0` lines copied) | Weng (2026), [*Beating Neural Nets with Code*](https://trinkle23897.github.io/beating-neural-nets/) & [*Learning Beyond Gradients*](https://trinkle23897.github.io/learning-beyond-gradients/) |
+| **External Live LLM Benchmark** | [**Apache-2.0**](https://www.apache.org/licenses/LICENSE-2.0) / [**MIT**](https://opensource.org/licenses/MIT) | [`Qwen/Qwen3.5-9B`](https://huggingface.co/Qwen/Qwen3.5-9B) (`Q4_K_M` via [`ggml-org/llama.cpp`](https://github.com/ggml-org/llama.cpp)); zero weights or binaries bundled |
+
+- **CC BY 4.0 No-Endorsement Notice:** Pursuant to [CC BY 4.0 Section 3(a)(1)](https://creativecommons.org/licenses/by/4.0/), nothing in this repository implies endorsement by any cited author, institution, or licensor. See [NOTICE](NOTICE) and [docs/compliance_and_naming.md](docs/compliance_and_naming.md) for complete compliance records.
+- **Trademark Non-Affiliation:** `loopback-hl` (Python package `loopback_hl`) is an independent open-source research project and is **not affiliated with**, endorsed by, or sponsored by the **OpenJS Foundation** ([`LoopBack`®](https://loopback.io/) Node.js API framework) or **Rogue Amoeba Software, Inc.** ([`Loopback`®](https://rogueamoeba.com/loopback/) macOS audio-routing software).

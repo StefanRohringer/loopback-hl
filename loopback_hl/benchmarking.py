@@ -1100,7 +1100,7 @@ def execute_benchmark_suite(
 
     result_payload: dict[str, Any] = {
         "generator": "loopback-hl",
-        "version": "0.2.0",
+        "version": "1.0.0",
         "num_seeds": num_seeds,
         "seeds": seeds,
         "steps": steps,

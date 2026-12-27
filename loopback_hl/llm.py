@@ -1,4 +1,4 @@
-"""Zero-dependency local & OpenAI-compatible LLM integration for loopback-hl (v0.2.0).
+"""Zero-dependency local & OpenAI-compatible LLM integration for loopback-hl (v1.0.0).
 
 Supports local runtimes (llama.cpp ``llama-server``, Ollama ``/v1/chat/completions``,
 vLLM, LM Studio) and hosted OpenAI-compatible endpoints using only Python's standard
@@ -1405,7 +1405,7 @@ def run_llm_head_to_head(
     mean_direct_ms = (sum(direct_lats) / len(direct_lats)) if direct_lats else None
 
     return {
-        "schema_version": "0.2.0",
+        "schema_version": "1.0.0",
         "model": llm_client.model,
         "builder_mode": builder_mode,
         "steps_per_task": steps,

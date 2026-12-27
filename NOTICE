@@ -1,6 +1,7 @@
-loopback-hl
+loopback-hl (v1.0.0)
+Repository: https://github.com/StefanRohringer/loopback-hl
 Copyright (c) 2026 Stefan Rohringer
-Licensed under the MIT License (see LICENSE).
+Licensed under the MIT License (see LICENSE — https://opensource.org/licenses/MIT).
 
 ================================================================================
 1. Academic Research Attributions (CC BY 4.0 & MIT)
@@ -17,7 +18,8 @@ A. Loopback Depth-Memory & Geometric Residual Decay
    - Preprint text licensed under Creative Commons Attribution 4.0 International
      (CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/).
    - Companion reference repository `yancyou/Loopback`
-     (https://github.com/yancyou/Loopback) is licensed under the MIT License.
+     (https://github.com/yancyou/Loopback) is licensed under the MIT License
+     (https://opensource.org/licenses/MIT).
    - Adaptation note: `loopback-hl` adapts the anchor retention ($h_0$), pure
      residual delta accumulation ($\delta_i$), geometric decay schedule
      ($c^0_{s,i} = \lambda^{\lfloor(s+1)/K\rfloor - \lfloor i/K\rfloor}$), and
@@ -34,12 +36,14 @@ B. CAIS Role Separation of Duties & Principle of Least Authority (POLA)
    - Foundational works also credited:
      * K. Eric Drexler (2019), "Reframing Superintelligence: Comprehensive AI
        Services as General Intelligence," Technical Report #2019-1, Future of
-       Humanity Institute, University of Oxford.
+       Humanity Institute, University of Oxford
+       (https://www.fhi.ox.ac.uk/reframing/).
      * Mark S. Miller and K. Eric Drexler (1988), "Markets and Computation:
-       Agoric Open Systems," in *The Ecology of Computation*, North-Holland.
+       Agoric Open Systems," in *The Ecology of Computation*, North-Holland
+       (https://papers.agoric.com/papers/agoricpapers/aos/).
      * Mark S. Miller, Ka-Ping Yee, and Jonathan Shapiro (2005), "Capability
        Myths Demolished," Technical Report SRL2003-02, Systems Research Lab,
-       Johns Hopkins University.
+       Johns Hopkins University (https://srl.cs.jhu.edu/pubs/SRL2003-02.pdf).
    - Adaptation note: `loopback-hl` implements an original three-role harness
      (`BuilderProtocol` / `BuilderView`, `POLAGate`, `PerturbationAuditor`)
      inspired by these capability-security and separation-of-duties principles.
@@ -47,7 +51,8 @@ B. CAIS Role Separation of Duties & Principle of Least Authority (POLA)
 C. Heuristic Learning (Programmatic Policy Synthesis Motivation)
    - Jiayi Weng (2026), "Beating Neural Nets with Code," blog article at
      https://trinkle23897.github.io/beating-neural-nets/ and companion essay
-     "Learning Beyond Gradients" (https://trinkle23897.github.io/learning-beyond-gradients/).
+     "Learning Beyond Gradients"
+     (https://trinkle23897.github.io/learning-beyond-gradients/).
    - Clean-room notice: Because Jiayi Weng's public blog and demonstration
      repositories do not carry an explicit OSI/SPDX open-source license, zero
      lines of code, prompts, or environment assets were copied or derived from
@@ -64,9 +69,10 @@ nothing in this repository implies that any cited author, institution, or
 licensor endorses `loopback-hl` or its author's use of their published research
 concepts (explicit no-endorsement notice).
 
-Thank you to arXiv for use of its open-access interoperability infrastructure.
-No arXiv PDF manuscripts, HTML mirrors, or LaTeX source tarballs are bundled or
-redistributed inside this repository.
+Thank you to arXiv (https://arxiv.org/ — Terms of Use:
+https://info.arxiv.org/help/api/tou.html) for use of its open-access
+interoperability infrastructure. No arXiv PDF manuscripts, HTML mirrors, or
+LaTeX source tarballs are bundled or redistributed inside this repository.
 
 ================================================================================
 3. Trademark & Non-Affiliation Disclaimer
@@ -75,21 +81,25 @@ redistributed inside this repository.
 `loopback-hl` (Python import package `loopback_hl`) is an independent open-source
 research software library and is NOT affiliated with, sponsored by, or endorsed
 by:
-  - OpenJS Foundation or the `LoopBack`® Node.js / TypeScript API framework, or
-  - Rogue Amoeba Software, Inc. or the `Loopback`® macOS audio-routing software.
+  - OpenJS Foundation or the `LoopBack`® Node.js / TypeScript API framework
+    (https://loopback.io/), or
+  - Rogue Amoeba Software, Inc. or the `Loopback`® macOS audio-routing software
+    (https://rogueamoeba.com/loopback/).
 
 ================================================================================
-4. Optional External Local LLM Evaluation Acknowledgments (v0.2.0)
+4. Optional External Local LLM Evaluation Acknowledgments (v1.0.0)
 ================================================================================
 
 Live LLM head-to-head benchmark telemetry recorded in
 `benchmarks/results/qwen35_9b_comparison.json` was generated externally over
 localhost HTTP using:
-  - `Qwen/Qwen3.5-9B` (Alibaba Qwen Team) and `unsloth/Qwen3.5-9B-GGUF`
-    (Q4_K_M quantization), licensed under the Apache License 2.0.
-  - `ggml-org/llama.cpp` (`llama-server`), licensed under the MIT License.
+  - `Qwen/Qwen3.5-9B` (Alibaba Qwen Team — https://huggingface.co/Qwen/Qwen3.5-9B)
+    and `unsloth/Qwen3.5-9B-GGUF` (Q4_K_M quantization —
+    https://huggingface.co/unsloth/Qwen3.5-9B-GGUF), licensed under the
+    Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+  - `ggml-org/llama.cpp` (`llama-server` — https://github.com/ggml-org/llama.cpp),
+    licensed under the MIT License (https://opensource.org/licenses/MIT).
 
 No model weights, GGUF files, or native inference binaries are bundled or
 redistributed inside `loopback-hl`. All `loopback-hl` runtime code remains
 100% pure Python 3.10+ standard library with zero third-party dependencies.
-

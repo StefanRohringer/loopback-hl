@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "loopback-hl"
-version = "0.2.0"
+version = "1.0.0"
 description = "Loopback residual decay, Heuristic Learning, and CAIS role-separated harnesses to compile agent loops into verified, zero-token Python code."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -23,7 +23,7 @@ keywords = [
     "zero-token-policy",
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
@@ -38,6 +38,13 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/StefanRohringer/loopback-hl"
+Repository = "https://github.com/StefanRohringer/loopback-hl"
+Documentation = "https://github.com/StefanRohringer/loopback-hl#readme"
+Issues = "https://github.com/StefanRohringer/loopback-hl/issues"
+Security = "https://github.com/StefanRohringer/loopback-hl/blob/main/SECURITY.md"
 
 [project.optional-dependencies]
 dev = [
