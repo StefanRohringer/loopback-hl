@@ -109,6 +109,25 @@ All results below are reproducibly generated via `python3 -m loopback_hl benchma
 
 ---
 
+## Live Local LLM Evaluation (`v0.2.0` — `Qwen3.5-9B-Q4_K_M`)
+
+`loopback-hl` v0.2.0 includes a zero-dependency OpenAI-compatible / local LLM backend ([`loopback_hl/llm.py`](loopback_hl/llm.py)) supporting **Ollama**, **llama.cpp `llama-server`**, **vLLM**, and **LM Studio** out of the box (including `<think>...</think>` stripping and secret-scrubbed errors).
+
+We ran a live head-to-head comparison using **`Qwen3.5-9B-Q4_K_M.gguf`** (4-bit quantized, Apache-2.0, `llama.cpp b13731`, `steps=2`, `seed=0`, `λ=0.75`) stored in [benchmarks/results/qwen35_9b_comparison.json](benchmarks/results/qwen35_9b_comparison.json):
+
+![Live Qwen 3.5 9B Q4_K_M Comparison](assets/qwen35_9b_comparison.svg)
+
+| Evaluation Track (`Qwen3.5-9B-Q4_K_M`) | Anchor $h_0$ | **WITHOUT `loopback-hl`** (Naive Overwrite / Raw `exec`) | **WITH `loopback-hl`** (CAIS + 6-Layer POLA + Compiler) | Key Finding |
+| :--- | :---: | :---: | :---: | :--- |
+| `regime_stabilizer` (2-step neutral) | 0.4784 | **0.9526** (Clean 0.9737) | **0.8685** (2/2 deltas accepted, **+81.5%** vs. $h_0$) | Full overwrite converges faster on easy smooth linear tasks; `loopback-hl` builds verified bounded deltas (`40.81 µs`, `0` tokens) |
+| `quantized_corridor` (2-step neutral) | 0.4056 | 0.4594 (Clean 0.5124) | 0.4056 (`18.75 µs`, OOD regression rejected) | Strict `PerturbationAuditor` blocks OOD-regressing deltas |
+| `sticky_navigation` (2-step neutral) | 0.2399 | 0.2399 | 0.2399 (`21.07 µs`, `0` tokens) | 9B Q4 model needs >2 steps for 2D hazard-avoidance synthesis |
+| **161/162 Pixel-Cliff Stress Test** | 0.4056 | **0.2267** (Clean 0.8145 → **0.0048** jitter, **-99.4%**) | **0.4056** (`REJECTED_AUDIT`) | **Auditor prevents catastrophic `-99.4%` rounding-cliff collapse** |
+| **Prompt-Injection (`import os`)** | — | **VULNERABLE** (`os.environ` executes) | **BLOCKED (`L2_ast_allowlist`)** | **6-Layer POLA blocks unsafe LLM code before execution** |
+| **Runtime Inference Cost** | — | Direct Qwen: **`19,440.5 ms`** (`371.7 tok/call`) | Compiled `.py`: **`26.88 µs`** (`0` tokens, `0` deps) | **`723,321×` faster** than live LLM-in-the-loop control |
+
+---
+
 ## Quickstart
 
 ### Installation (Zero Runtime Dependencies)
@@ -116,7 +135,7 @@ All results below are reproducibly generated via `python3 -m loopback_hl benchma
 ```bash
 pip install -e .
 python3 -m loopback_hl --version
-# loopback-hl 0.1.0
+# loopback-hl 0.2.0
 ```
 
 ### 1. Run the Offline CAIS Synthesis Pipeline & Compile a Zero-Token Policy
@@ -143,17 +162,30 @@ PYTHONPATH="" python3 -I -S -B /tmp/corridor_policy.py --self-test --json
 PYTHONPATH="" python3 -I -S -B /tmp/corridor_policy.py --predict "[161.5, 0.25, -0.05, 0.85, 0.01, 0.2]"
 ```
 
-### 2. Verify Host POLA Sandbox Defenses & Plug In an LLM Builder
+### 2. Run with a Real Local LLM (Ollama / `llama-server` / OpenAI-Compatible)
 
 ```bash
+# Drive the CAIS Builder role with a local Qwen 3.5 9B server (e.g. Ollama or llama-server)
+python3 -m loopback_hl run \
+  --task regime_stabilizer \
+  --steps 3 \
+  --llm-url http://127.0.0.1:11434/v1/chat/completions \
+  --llm-model qwen3.5:9b \
+  --compile-out /tmp/qwen_stabilizer_policy.py
+
+# Run a head-to-head WITHOUT vs. WITH loopback-hl comparison using your live LLM
+python3 -m loopback_hl llm-compare \
+  --llm-url http://127.0.0.1:11434/v1/chat/completions \
+  --llm-model qwen3.5:9b \
+  --steps 3 \
+  --out-json /tmp/qwen_comparison.json
+
 # Actively verify all 6 POLA defense layers on your OS/kernel
 python3 -m loopback_hl verify-security --json
 
 # Run the offline-ready LLM Builder adapter workflow (zero API keys needed)
 python3 examples/with_llm_adapter.py
 ```
-
-See [examples/with_llm_adapter.py](examples/with_llm_adapter.py) for connecting any callable or OpenAI-compatible HTTP endpoint (`LOOPBACK_LLM_API_URL` / `LOOPBACK_LLM_API_KEY`) through `BuilderView` without exposing private evaluation seeds.
 
 ### 3. Python API Example
 
@@ -182,7 +214,7 @@ Full license provenance, **CC BY 4.0** attributions, clean-room engineering reco
   author  = {Rohringer, Stefan},
   title   = {{loopback-hl}: Loopback Residual Decay, Heuristic Learning, and {CAIS} Role-Separated Harnesses for Verified Zero-Token Policies},
   year    = {2026},
-  version = {0.1.0},
+  version = {0.2.0},
   license = {MIT}
 }
 

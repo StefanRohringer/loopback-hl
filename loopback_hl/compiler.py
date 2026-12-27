@@ -115,7 +115,7 @@ def _render_standalone_source(
     )
 
     template = f'''#!/usr/bin/env python3
-"""Standalone zero-token policy compiled by loopback-hl 0.1.0 (stdlib only)."""
+"""Standalone zero-token policy compiled by loopback-hl 0.2.0 (stdlib only)."""
 
 from __future__ import annotations
 
@@ -471,7 +471,7 @@ def compile_policy(
 
     manifest: dict[str, Any] = {
         "generator": "loopback-hl",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "license": "MIT",
         "task_name": anchor.contract.name,
         "obs_dim": anchor.contract.obs_dim,

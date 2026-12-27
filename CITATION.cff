@@ -2,7 +2,7 @@ cff-version: "1.2.0"
 message: "If you use loopback-hl in academic or industrial work, please cite this software and the foundational works listed under references."
 title: "loopback-hl: Loopback Residual Decay, Heuristic Learning, and CAIS Role-Separated Harnesses for Verified Zero-Token Policies"
 type: software
-version: "0.1.0"
+version: "0.2.0"
 date-released: "2026-12-27"
 license: "MIT"
 authors:

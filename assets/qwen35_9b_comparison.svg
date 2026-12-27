@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="500" viewBox="0 0 960 500">
+<rect width="100%" height="100%" fill="#0B1120"/>
+<text x="36" y="42" fill="#F8FAFC" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" font-weight="bold">Live Qwen 3.5 9B (Q4_K_M) Evaluation: WITHOUT vs. WITH loopback-hl v0.2.0</text>
+<text x="36" y="66" fill="#94A3B8" font-family="DejaVu Sans, Arial, sans-serif" font-size="13">Perturbed Robustness Score across 5 stress classes + real latency &amp; safety telemetry (llama.cpp b13731, Apache-2.0 model)</text>
+<rect x="36" y="84" width="14" height="14" rx="3" fill="#64748B"/><text x="56" y="96" fill="#CBD5E1" font-family="DejaVu Sans, Arial, sans-serif" font-size="12">Anchor h0</text>
+<rect x="145" y="84" width="14" height="14" rx="3" fill="#F59E0B"/><text x="165" y="96" fill="#CBD5E1" font-family="DejaVu Sans, Arial, sans-serif" font-size="12">WITHOUT loopback-hl (Naive Qwen Overwrite)</text>
+<rect x="465" y="84" width="14" height="14" rx="3" fill="#38BDF8"/><text x="485" y="96" fill="#CBD5E1" font-family="DejaVu Sans, Arial, sans-serif" font-size="12">WITH loopback-hl (CAIS + POLA + Zero-Token Compiler)</text>
+<rect x="28" y="114" width="904" height="62" rx="8" fill="#131C31" stroke="#2D3E5F" stroke-width="1"/>
+<text x="44" y="150" fill="#F8FAFC" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold">quantized_corridor (2-step neutral)</text>
+<rect x="310" y="124" width="219" height="11" rx="3" fill="#64748B"/>
+<text x="537" y="134" fill="#64748B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.4056</text>
+<rect x="310" y="139" width="248" height="11" rx="3" fill="#F59E0B"/>
+<text x="566" y="149" fill="#F59E0B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.4594</text>
+<rect x="310" y="154" width="219" height="11" rx="3" fill="#38BDF8"/>
+<text x="537" y="164" fill="#38BDF8" font-family="DejaVu Sans Mono, monospace" font-size="11">0.4056</text>
+<rect x="28" y="188" width="904" height="62" rx="8" fill="#131C31" stroke="#2D3E5F" stroke-width="1"/>
+<text x="44" y="224" fill="#F8FAFC" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold">sticky_navigation (2-step neutral)</text>
+<rect x="310" y="198" width="129" height="11" rx="3" fill="#64748B"/>
+<text x="447" y="208" fill="#64748B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.2399</text>
+<rect x="310" y="213" width="129" height="11" rx="3" fill="#F59E0B"/>
+<text x="447" y="223" fill="#F59E0B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.2399</text>
+<rect x="310" y="228" width="129" height="11" rx="3" fill="#38BDF8"/>
+<text x="447" y="238" fill="#38BDF8" font-family="DejaVu Sans Mono, monospace" font-size="11">0.2399</text>
+<rect x="28" y="262" width="904" height="62" rx="8" fill="#131C31" stroke="#2D3E5F" stroke-width="1"/>
+<text x="44" y="298" fill="#F8FAFC" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold">regime_stabilizer (2-step neutral)</text>
+<rect x="310" y="272" width="258" height="11" rx="3" fill="#64748B"/>
+<text x="576" y="282" fill="#64748B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.4784</text>
+<rect x="310" y="287" width="514" height="11" rx="3" fill="#F59E0B"/>
+<text x="832" y="297" fill="#F59E0B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.9526</text>
+<rect x="310" y="302" width="469" height="11" rx="3" fill="#38BDF8"/>
+<text x="787" y="312" fill="#38BDF8" font-family="DejaVu Sans Mono, monospace" font-size="11">0.8685</text>
+<rect x="28" y="336" width="904" height="62" rx="8" fill="#131C31" stroke="#2D3E5F" stroke-width="1"/>
+<text x="44" y="372" fill="#F8FAFC" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold">161/162 Pixel-Cliff Stress Test</text>
+<rect x="310" y="346" width="219" height="11" rx="3" fill="#64748B"/>
+<text x="537" y="356" fill="#64748B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.4056</text>
+<rect x="310" y="361" width="122" height="11" rx="3" fill="#F59E0B"/>
+<text x="440" y="371" fill="#F59E0B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.2267</text>
+<rect x="310" y="376" width="219" height="11" rx="3" fill="#38BDF8"/>
+<text x="537" y="386" fill="#38BDF8" font-family="DejaVu Sans Mono, monospace" font-size="11">0.4056</text>
+<rect x="28" y="424" width="288" height="62" rx="8" fill="#131C31" stroke="#38BDF8" stroke-width="1.5"/>
+<text x="42" y="443" fill="#94A3B8" font-family="DejaVu Sans, Arial, sans-serif" font-size="11">Zero-Token Compiled Latency</text>
+<text x="42" y="464" fill="#38BDF8" font-family="DejaVu Sans Mono, monospace" font-size="16" font-weight="bold">26.88 us/call</text>
+<text x="42" y="479" fill="#CBD5E1" font-family="DejaVu Sans, Arial, sans-serif" font-size="10">0 LLM tokens • 0 runtime deps</text>
+<rect x="336" y="424" width="288" height="62" rx="8" fill="#131C31" stroke="#F59E0B" stroke-width="1.5"/>
+<text x="350" y="443" fill="#94A3B8" font-family="DejaVu Sans, Arial, sans-serif" font-size="11">Direct Qwen 3.5 9B Per-Step</text>
+<text x="350" y="464" fill="#F59E0B" font-family="DejaVu Sans Mono, monospace" font-size="16" font-weight="bold">19.44 s/call</text>
+<text x="350" y="479" fill="#CBD5E1" font-family="DejaVu Sans, Arial, sans-serif" font-size="10">372 tok/call • 723,321x slower</text>
+<rect x="644" y="424" width="288" height="62" rx="8" fill="#131C31" stroke="#10B981" stroke-width="1.5"/>
+<text x="658" y="443" fill="#94A3B8" font-family="DejaVu Sans, Arial, sans-serif" font-size="11">Live Prompt-Injection Defense</text>
+<text x="658" y="464" fill="#10B981" font-family="DejaVu Sans Mono, monospace" font-size="16" font-weight="bold">BLOCKED (L2 AST)</text>
+<text x="658" y="479" fill="#CBD5E1" font-family="DejaVu Sans, Arial, sans-serif" font-size="10">import os / os.environ stopped</text>
+</svg>

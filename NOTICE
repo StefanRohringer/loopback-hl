@@ -77,3 +77,19 @@ research software library and is NOT affiliated with, sponsored by, or endorsed
 by:
   - OpenJS Foundation or the `LoopBack`® Node.js / TypeScript API framework, or
   - Rogue Amoeba Software, Inc. or the `Loopback`® macOS audio-routing software.
+
+================================================================================
+4. Optional External Local LLM Evaluation Acknowledgments (v0.2.0)
+================================================================================
+
+Live LLM head-to-head benchmark telemetry recorded in
+`benchmarks/results/qwen35_9b_comparison.json` was generated externally over
+localhost HTTP using:
+  - `Qwen/Qwen3.5-9B` (Alibaba Qwen Team) and `unsloth/Qwen3.5-9B-GGUF`
+    (Q4_K_M quantization), licensed under the Apache License 2.0.
+  - `ggml-org/llama.cpp` (`llama-server`), licensed under the MIT License.
+
+No model weights, GGUF files, or native inference binaries are bundled or
+redistributed inside `loopback-hl`. All `loopback-hl` runtime code remains
+100% pure Python 3.10+ standard library with zero third-party dependencies.
+

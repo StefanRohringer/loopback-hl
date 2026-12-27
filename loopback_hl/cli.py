@@ -15,12 +15,14 @@ from loopback_hl.audit import PerturbationAuditor, PerturbationConfig
 from loopback_hl.compiler import compile_policy, verify_compiled_file
 from loopback_hl.core import DeltaLedger, GeometricDecay, LoopbackConfig
 from loopback_hl.harness import (
+    BuilderProtocol,
     CAISHarness,
     DeltaProposal,
     HarnessConfig,
     POLAGate,
     SequenceBuilder,
 )
+from loopback_hl.llm import LLMBuilderAdapter, create_llm_client, run_llm_head_to_head
 from loopback_hl.tasks import get_task, list_tasks
 
 __all__ = ["build_parser", "main"]
@@ -72,9 +74,23 @@ def _cmd_run(args: argparse.Namespace) -> int:
         probe_seed=int(args.seed),
     )
     harness = CAISHarness(spec, config=h_cfg)
-    proposals = spec.default_candidate_proposals("loopback_demo")
-    builder = SequenceBuilder(proposals, cycle=True)
-    summary = harness.run(builder, steps=int(args.steps))
+    llm_telemetry: dict[str, Any] | None = None
+    builder: BuilderProtocol
+    if getattr(args, "llm_url", None):
+        client = create_llm_client(
+            api_url=str(args.llm_url),
+            model=getattr(args, "llm_model", None),
+            api_key_env=getattr(args, "llm_api_key_env", None),
+            timeout_s=float(getattr(args, "llm_timeout", 180.0)),
+            enable_thinking=bool(getattr(args, "enable_thinking", False)),
+        )
+        builder = LLMBuilderAdapter(client)
+        summary = harness.run(builder, steps=int(args.steps))
+        llm_telemetry = client.telemetry_summary()
+    else:
+        proposals = spec.default_candidate_proposals("loopback_demo")
+        builder = SequenceBuilder(proposals, cycle=True)
+        summary = harness.run(builder, steps=int(args.steps))
 
     ledger_out_str: str | None = None
     if args.ledger_out:
@@ -103,6 +119,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
     payload["ledger_out"] = ledger_out_str
     payload["compile_out"] = compile_out_str
     payload["compiled_self_test"] = compiled_verified
+    if llm_telemetry is not None:
+        payload["llm_telemetry"] = llm_telemetry
 
     if args.json:
         _emit_json(payload)
@@ -116,6 +134,12 @@ def _cmd_run(args: argparse.Namespace) -> int:
             f"Robustness: {summary.initial_audit.robustness_score:.4f} -> "
             f"{summary.final_audit.robustness_score:.4f}"
         )
+        if llm_telemetry is not None:
+            print(
+                f"LLM: {llm_telemetry['model']} | calls={llm_telemetry['calls']} | "
+                f"tokens={llm_telemetry['total_tokens']} | "
+                f"mean_latency={llm_telemetry['mean_latency_s']:.2f}s"
+            )
         if ledger_out_str:
             print(f"Saved verified ledger: {ledger_out_str}")
         if compile_out_str:
@@ -348,8 +372,67 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_llm_compare(args: argparse.Namespace) -> int:
+    if args.steps < 1:
+        raise ValueError(f"--steps must be >= 1, got {args.steps}")
+    if not math.isfinite(args.decay_lambda) or not (0.0 < args.decay_lambda <= 1.0):
+        raise ValueError(f"--decay-lambda must be in (0.0, 1.0], got {args.decay_lambda}")
+
+    task_names = [t.strip() for t in str(args.tasks).split(",") if t.strip()]
+    if not task_names:
+        task_names = list(list_tasks())
+
+    client = create_llm_client(
+        api_url=str(args.llm_url),
+        model=args.llm_model,
+        api_key_env=args.llm_api_key_env,
+        timeout_s=float(args.llm_timeout),
+        enable_thinking=bool(args.enable_thinking),
+    )
+    compile_dir = Path(args.compile_dir) if args.compile_dir else None
+    report = run_llm_head_to_head(
+        task_names,
+        client,
+        steps=int(args.steps),
+        seed=int(args.seed),
+        decay_lambda=float(args.decay_lambda),
+        measure_direct_llm=not bool(args.skip_direct),
+        direct_probes=int(args.direct_probes),
+        compile_dir=compile_dir,
+    )
+    if args.out_json:
+        out_path = Path(args.out_json)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+
+    if args.json:
+        _emit_json(report)
+    else:
+        agg = report["aggregate"]
+        wo = agg["without_loopback_hl"]
+        wi = agg["with_loopback_hl"]
+        print(
+            f"LLM Head-to-Head [{report['model']}] tasks={agg['tasks_evaluated']} "
+            f"steps={report['steps_per_task']}"
+        )
+        print(
+            f"  WITHOUT loopback-hl (Naive Overwrite): clean={wo['mean_clean_score']:.4f} "
+            f"robustness={wo['mean_robustness_score']:.4f} "
+            f"worst={wo['mean_worst_class_score']:.4f} gap={wo['mean_brittleness_gap']:+.4f}"
+        )
+        print(
+            f"  WITH loopback-hl    (CAIS + POLA):     clean={wi['mean_clean_score']:.4f} "
+            f"robustness={wi['mean_robustness_score']:.4f} "
+            f"worst={wi['mean_worst_class_score']:.4f} gap={wi['mean_brittleness_gap']:+.4f} "
+            f"latency={wi['mean_compiled_latency_us']:.2f}us tokens=0"
+        )
+        if args.out_json:
+            print(f"Wrote comparison JSON: {args.out_json}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
-    """Construct the root ``loopback-hl`` CLI parser and all seven subcommands."""
+    """Construct the root ``loopback-hl`` CLI parser and all subcommands."""
     parser = argparse.ArgumentParser(
         prog="loopback-hl",
         description=(
@@ -384,6 +467,35 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         default=None,
         help="Path to write standalone compiled Python policy.",
+    )
+    p_run.add_argument(
+        "--llm-url",
+        type=str,
+        default=None,
+        help="Optional OpenAI-compatible / Ollama / llama-server URL to drive the Builder role.",
+    )
+    p_run.add_argument(
+        "--llm-model",
+        type=str,
+        default="qwen3.5-9b",
+        help="Model identifier for --llm-url (default: qwen3.5-9b).",
+    )
+    p_run.add_argument(
+        "--llm-api-key-env",
+        type=str,
+        default=None,
+        help="Optional environment variable name holding a Bearer API key.",
+    )
+    p_run.add_argument(
+        "--llm-timeout",
+        type=float,
+        default=180.0,
+        help="HTTP timeout in seconds per LLM completion call.",
+    )
+    p_run.add_argument(
+        "--enable-thinking",
+        action="store_true",
+        help="Enable reasoning <think> blocks on thinking-capable LLMs (disabled by default).",
     )
     p_run.add_argument("--json", action="store_true", help="Output RFC 8259 JSON.")
     p_run.set_defaults(handler=_cmd_run)
@@ -442,6 +554,68 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_bench.add_argument("--json", action="store_true", help="Output RFC 8259 JSON.")
     p_bench.set_defaults(handler=_cmd_benchmark)
+
+    p_lcmp = sub.add_parser(
+        "llm-compare",
+        help="Run a live head-to-head WITHOUT vs. WITH loopback-hl comparison using a real LLM.",
+    )
+    p_lcmp.add_argument(
+        "--llm-url",
+        required=True,
+        help="OpenAI-compatible / Ollama / llama-server URL (e.g. http://127.0.0.1:18080/v1/chat/completions).",
+    )
+    p_lcmp.add_argument("--llm-model", type=str, default="qwen3.5-9b", help="Model name.")
+    p_lcmp.add_argument(
+        "--llm-api-key-env",
+        type=str,
+        default=None,
+        help="Optional env var name holding an API key.",
+    )
+    p_lcmp.add_argument(
+        "--llm-timeout",
+        type=float,
+        default=180.0,
+        help="HTTP timeout in seconds per completion call.",
+    )
+    p_lcmp.add_argument(
+        "--enable-thinking",
+        action="store_true",
+        help="Enable reasoning <think> blocks on thinking-capable LLMs.",
+    )
+    p_lcmp.add_argument(
+        "--tasks",
+        type=str,
+        default="quantized_corridor,sticky_navigation,regime_stabilizer",
+        help="Comma-separated list of tasks to compare.",
+    )
+    p_lcmp.add_argument("--steps", type=int, default=3, help="Synthesis steps per task (>= 1).")
+    p_lcmp.add_argument("--seed", type=int, default=0, help="Deterministic public seed.")
+    p_lcmp.add_argument(
+        "--decay-lambda",
+        type=float,
+        default=0.75,
+        help="Loopback geometric decay factor lambda in (0.0, 1.0].",
+    )
+    p_lcmp.add_argument(
+        "--skip-direct",
+        action="store_true",
+        help="Skip direct LLM-in-the-loop per-step latency benchmark.",
+    )
+    p_lcmp.add_argument(
+        "--direct-probes",
+        type=int,
+        default=2,
+        help="Number of live probes for direct LLM-in-the-loop latency measurement (default: 2).",
+    )
+    p_lcmp.add_argument(
+        "--compile-dir",
+        type=str,
+        default=None,
+        help="Optional directory to keep compiled zero-token policies.",
+    )
+    p_lcmp.add_argument("--out-json", type=str, default=None, help="Output comparison JSON path.")
+    p_lcmp.add_argument("--json", action="store_true", help="Output RFC 8259 JSON.")
+    p_lcmp.set_defaults(handler=_cmd_llm_compare)
 
     return parser
 
