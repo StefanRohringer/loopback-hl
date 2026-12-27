@@ -13,6 +13,12 @@ from loopback_hl.compiler import (
     compile_policy,
     verify_compiled_file,
 )
+from loopback_hl.complex_tasks import (
+    COMPLEX_TASK_NAMES,
+    SENSOR_FUSION_LANDER_SCHEMA,
+    get_complex_task,
+    make_sensor_fusion_lander_task,
+)
 from loopback_hl.core import (
     AnchorPolicy,
     ContentPriorReader,
@@ -56,6 +62,7 @@ from loopback_hl.harness import (
 )
 from loopback_hl.llm import (
     TASK_PUBLIC_SCHEMAS,
+    BuilderMode,
     DirectLLMBenchmarkResult,
     LLMBuilderAdapter,
     LLMCallTelemetry,
@@ -63,13 +70,16 @@ from loopback_hl.llm import (
     NaiveStepRecord,
     OpenAICompatibleClient,
     benchmark_direct_llm_policy,
+    build_auto_delta_prompt,
     build_builder_prompt,
     build_naive_overwrite_prompt,
     create_llm_client,
     extract_python_code,
+    resolve_any_task,
     run_llm_head_to_head,
     run_naive_llm_overwrite,
     strip_thinking_blocks,
+    synthesize_auto_delta,
 )
 from loopback_hl.tasks import (
     TASK_NAMES,
@@ -86,12 +96,15 @@ from loopback_hl.tasks import (
 __version__ = "0.2.0"
 
 __all__ = [
+    "COMPLEX_TASK_NAMES",
+    "SENSOR_FUSION_LANDER_SCHEMA",
     "TASK_NAMES",
     "TASK_PUBLIC_SCHEMAS",
     "ActiveDeltaSummary",
     "AnchorPolicy",
     "AuditReport",
     "AuthorityViolationError",
+    "BuilderMode",
     "BuilderProtocol",
     "BuilderView",
     "CAISHarness",
@@ -138,6 +151,7 @@ __all__ = [
     "__version__",
     "analyze_source",
     "benchmark_direct_llm_policy",
+    "build_auto_delta_prompt",
     "build_builder_prompt",
     "build_naive_overwrite_prompt",
     "compile_policy",
@@ -148,11 +162,15 @@ __all__ = [
     "compute_genesis_hash",
     "create_llm_client",
     "extract_python_code",
+    "get_complex_task",
     "get_task",
     "list_tasks",
+    "make_sensor_fusion_lander_task",
+    "resolve_any_task",
     "run_llm_head_to_head",
     "run_naive_llm_overwrite",
     "sandboxed_policy",
     "strip_thinking_blocks",
+    "synthesize_auto_delta",
     "verify_compiled_file",
 ]

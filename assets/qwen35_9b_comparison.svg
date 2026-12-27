@@ -1,52 +1,132 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="500" viewBox="0 0 960 500">
-<rect width="100%" height="100%" fill="#0B1120"/>
-<text x="36" y="42" fill="#F8FAFC" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" font-weight="bold">Live Qwen 3.5 9B (Q4_K_M) Evaluation: WITHOUT vs. WITH loopback-hl v0.2.0</text>
-<text x="36" y="66" fill="#94A3B8" font-family="DejaVu Sans, Arial, sans-serif" font-size="13">Perturbed Robustness Score across 5 stress classes + real latency &amp; safety telemetry (llama.cpp b13731, Apache-2.0 model)</text>
-<rect x="36" y="84" width="14" height="14" rx="3" fill="#64748B"/><text x="56" y="96" fill="#CBD5E1" font-family="DejaVu Sans, Arial, sans-serif" font-size="12">Anchor h0</text>
-<rect x="145" y="84" width="14" height="14" rx="3" fill="#F59E0B"/><text x="165" y="96" fill="#CBD5E1" font-family="DejaVu Sans, Arial, sans-serif" font-size="12">WITHOUT loopback-hl (Naive Qwen Overwrite)</text>
-<rect x="465" y="84" width="14" height="14" rx="3" fill="#38BDF8"/><text x="485" y="96" fill="#CBD5E1" font-family="DejaVu Sans, Arial, sans-serif" font-size="12">WITH loopback-hl (CAIS + POLA + Zero-Token Compiler)</text>
-<rect x="28" y="114" width="904" height="62" rx="8" fill="#131C31" stroke="#2D3E5F" stroke-width="1"/>
-<text x="44" y="150" fill="#F8FAFC" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold">quantized_corridor (2-step neutral)</text>
-<rect x="310" y="124" width="219" height="11" rx="3" fill="#64748B"/>
-<text x="537" y="134" fill="#64748B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.4056</text>
-<rect x="310" y="139" width="248" height="11" rx="3" fill="#F59E0B"/>
-<text x="566" y="149" fill="#F59E0B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.4594</text>
-<rect x="310" y="154" width="219" height="11" rx="3" fill="#38BDF8"/>
-<text x="537" y="164" fill="#38BDF8" font-family="DejaVu Sans Mono, monospace" font-size="11">0.4056</text>
-<rect x="28" y="188" width="904" height="62" rx="8" fill="#131C31" stroke="#2D3E5F" stroke-width="1"/>
-<text x="44" y="224" fill="#F8FAFC" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold">sticky_navigation (2-step neutral)</text>
-<rect x="310" y="198" width="129" height="11" rx="3" fill="#64748B"/>
-<text x="447" y="208" fill="#64748B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.2399</text>
-<rect x="310" y="213" width="129" height="11" rx="3" fill="#F59E0B"/>
-<text x="447" y="223" fill="#F59E0B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.2399</text>
-<rect x="310" y="228" width="129" height="11" rx="3" fill="#38BDF8"/>
-<text x="447" y="238" fill="#38BDF8" font-family="DejaVu Sans Mono, monospace" font-size="11">0.2399</text>
-<rect x="28" y="262" width="904" height="62" rx="8" fill="#131C31" stroke="#2D3E5F" stroke-width="1"/>
-<text x="44" y="298" fill="#F8FAFC" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold">regime_stabilizer (2-step neutral)</text>
-<rect x="310" y="272" width="258" height="11" rx="3" fill="#64748B"/>
-<text x="576" y="282" fill="#64748B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.4784</text>
-<rect x="310" y="287" width="514" height="11" rx="3" fill="#F59E0B"/>
-<text x="832" y="297" fill="#F59E0B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.9526</text>
-<rect x="310" y="302" width="469" height="11" rx="3" fill="#38BDF8"/>
-<text x="787" y="312" fill="#38BDF8" font-family="DejaVu Sans Mono, monospace" font-size="11">0.8685</text>
-<rect x="28" y="336" width="904" height="62" rx="8" fill="#131C31" stroke="#2D3E5F" stroke-width="1"/>
-<text x="44" y="372" fill="#F8FAFC" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold">161/162 Pixel-Cliff Stress Test</text>
-<rect x="310" y="346" width="219" height="11" rx="3" fill="#64748B"/>
-<text x="537" y="356" fill="#64748B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.4056</text>
-<rect x="310" y="361" width="122" height="11" rx="3" fill="#F59E0B"/>
-<text x="440" y="371" fill="#F59E0B" font-family="DejaVu Sans Mono, monospace" font-size="11">0.2267</text>
-<rect x="310" y="376" width="219" height="11" rx="3" fill="#38BDF8"/>
-<text x="537" y="386" fill="#38BDF8" font-family="DejaVu Sans Mono, monospace" font-size="11">0.4056</text>
-<rect x="28" y="424" width="288" height="62" rx="8" fill="#131C31" stroke="#38BDF8" stroke-width="1.5"/>
-<text x="42" y="443" fill="#94A3B8" font-family="DejaVu Sans, Arial, sans-serif" font-size="11">Zero-Token Compiled Latency</text>
-<text x="42" y="464" fill="#38BDF8" font-family="DejaVu Sans Mono, monospace" font-size="16" font-weight="bold">26.88 us/call</text>
-<text x="42" y="479" fill="#CBD5E1" font-family="DejaVu Sans, Arial, sans-serif" font-size="10">0 LLM tokens • 0 runtime deps</text>
-<rect x="336" y="424" width="288" height="62" rx="8" fill="#131C31" stroke="#F59E0B" stroke-width="1.5"/>
-<text x="350" y="443" fill="#94A3B8" font-family="DejaVu Sans, Arial, sans-serif" font-size="11">Direct Qwen 3.5 9B Per-Step</text>
-<text x="350" y="464" fill="#F59E0B" font-family="DejaVu Sans Mono, monospace" font-size="16" font-weight="bold">19.44 s/call</text>
-<text x="350" y="479" fill="#CBD5E1" font-family="DejaVu Sans, Arial, sans-serif" font-size="10">372 tok/call • 723,321x slower</text>
-<rect x="644" y="424" width="288" height="62" rx="8" fill="#131C31" stroke="#10B981" stroke-width="1.5"/>
-<text x="658" y="443" fill="#94A3B8" font-family="DejaVu Sans, Arial, sans-serif" font-size="11">Live Prompt-Injection Defense</text>
-<text x="658" y="464" fill="#10B981" font-family="DejaVu Sans Mono, monospace" font-size="16" font-weight="bold">BLOCKED (L2 AST)</text>
-<text x="658" y="479" fill="#CBD5E1" font-family="DejaVu Sans, Arial, sans-serif" font-size="10">import os / os.environ stopped</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="690" viewBox="0 0 1160 690" role="img" aria-label="Qwen 3.5 9B Q4_K_M 6-step paired Auto-Delta comparison">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="withGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="withoutGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#ea580c"/>
+    </linearGradient>
+    <linearGradient id="anchorGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#64748b"/>
+      <stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+  </defs>
+  <rect width="1160" height="690" rx="16" fill="url(#bgGrad)"/>
+  <rect x="1" y="1" width="1158" height="688" rx="15" fill="none" stroke="#1e293b" stroke-width="2"/>
+  <text x="48" y="48" fill="#f8fafc" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="20.5" font-weight="700">Live Qwen 3.5 9B (Q4_K_M) Paired 6-Step Proof: WITHOUT vs. WITH loopback-hl (Auto-Delta)</text>
+  <text x="48" y="73" fill="#94a3b8" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.2">Identical 24 live Qwen 3.5 9B generations (13,842 tokens, temp=0.0) across 4 tasks · Bars = 5-Class Robustness · Diamonds = Worst-Case Floor</text>
+  <rect x="48" y="102" width="14" height="14" rx="3" fill="url(#anchorGrad)"/>
+  <text x="68" y="114" fill="#cbd5e1" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5">Anchor h0 Baseline</text>
+  <rect x="220" y="102" width="14" height="14" rx="3" fill="url(#withoutGrad)"/>
+  <text x="240" y="114" fill="#fed7aa" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5">WITHOUT loopback-hl (Naive Clean Overwrite)</text>
+  <rect x="556" y="102" width="14" height="14" rx="3" fill="url(#withGrad)"/>
+  <text x="576" y="114" fill="#bae6fd" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5">WITH loopback-hl (Auto-Delta EMA + CAIS + 6-Layer POLA)</text>
+  <polygon points="972,103 979,109 972,115 965,109" fill="#fde047" stroke="#0f172a" stroke-width="1.2"/>
+  <text x="986" y="114" fill="#fef08a" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5">Worst-Case Floor</text>
+  <rect x="48" y="138" width="1064" height="412" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+  <line x1="76" y1="488.0" x2="1096" y2="488.0" stroke="#334155" stroke-width="1"/>
+  <text x="66" y="492.0" text-anchor="end" fill="#64748b" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5">0.0</text>
+  <line x1="76" y1="426.0" x2="1096" y2="426.0" stroke="#1e293b" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="66" y="430.0" text-anchor="end" fill="#64748b" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5">0.2</text>
+  <line x1="76" y1="364.0" x2="1096" y2="364.0" stroke="#1e293b" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="66" y="368.0" text-anchor="end" fill="#64748b" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5">0.4</text>
+  <line x1="76" y1="302.0" x2="1096" y2="302.0" stroke="#1e293b" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="66" y="306.0" text-anchor="end" fill="#64748b" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5">0.6</text>
+  <line x1="76" y1="240.0" x2="1096" y2="240.0" stroke="#1e293b" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="66" y="244.0" text-anchor="end" fill="#64748b" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5">0.8</text>
+  <line x1="76" y1="178.0" x2="1096" y2="178.0" stroke="#1e293b" stroke-width="1" stroke-dasharray="4 4"/>
+  <text x="66" y="182.0" text-anchor="end" fill="#64748b" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5">1.0</text>
+  <text x="26" y="333.0" transform="rotate(-90 26 333.0)" text-anchor="middle" fill="#94a3b8" font-family="DejaVu Sans, Arial, sans-serif" font-size="12">Held-Out Robustness Score (0–1, higher is better)</text>
+  <rect x="105.0" y="362.3" width="42" height="125.7" rx="4" fill="url(#anchorGrad)"/>
+  <text x="126.0" y="356.3" text-anchor="middle" fill="#94a3b8" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="600">0.406</text>
+  <rect x="157.0" y="416.8" width="42" height="71.2" rx="4" fill="url(#withoutGrad)"/>
+  <text x="178.0" y="410.8" text-anchor="middle" fill="#fdba74" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="700">0.230</text>
+  <polygon points="178.0,481.0 183.5,486.5 178.0,492.0 172.5,486.5" fill="#fde047" stroke="#0f172a" stroke-width="1.2"/>
+  <rect x="209.0" y="269.3" width="42" height="218.7" rx="4" fill="url(#withGrad)"/>
+  <text x="230.0" y="263.3" text-anchor="middle" fill="#7dd3fc" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="700">0.705</text>
+  <polygon points="230.0,276.7 235.5,282.2 230.0,287.7 224.5,282.2" fill="#fde047" stroke="#0f172a" stroke-width="1.2"/>
+  <rect x="112.0" y="147" width="132" height="21" rx="10" fill="#064e3b"/>
+  <text x="178.0" y="161.5" text-anchor="middle" fill="#6ee7b7" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.8" font-weight="700">+0.476 vs WITHOUT</text>
+  <text x="178.0" y="509" text-anchor="middle" fill="#f1f5f9" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" font-weight="700">Quantized Corridor</text>
+  <text x="178.0" y="525" text-anchor="middle" fill="#94a3b8" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5">5-D, 3-act · Pixel Cliff</text>
+  <text x="178.0" y="540" text-anchor="middle" fill="#38bdf8" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.2">Compiled: 50.7 us · 0 tok</text>
+  <rect x="309.0" y="413.6" width="42" height="74.4" rx="4" fill="url(#anchorGrad)"/>
+  <text x="330.0" y="407.6" text-anchor="middle" fill="#94a3b8" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="600">0.240</text>
+  <rect x="361.0" y="360.5" width="42" height="127.5" rx="4" fill="url(#withoutGrad)"/>
+  <text x="382.0" y="354.5" text-anchor="middle" fill="#fdba74" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="700">0.411</text>
+  <polygon points="382.0,381.1 387.5,386.6 382.0,392.1 376.5,386.6" fill="#fde047" stroke="#0f172a" stroke-width="1.2"/>
+  <rect x="413.0" y="340.1" width="42" height="147.9" rx="4" fill="url(#withGrad)"/>
+  <text x="434.0" y="334.1" text-anchor="middle" fill="#7dd3fc" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="700">0.477</text>
+  <polygon points="434.0,340.8 439.5,346.3 434.0,351.8 428.5,346.3" fill="#fde047" stroke="#0f172a" stroke-width="1.2"/>
+  <rect x="316.0" y="147" width="132" height="21" rx="10" fill="#064e3b"/>
+  <text x="382.0" y="161.5" text-anchor="middle" fill="#6ee7b7" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.8" font-weight="700">+0.066 vs WITHOUT</text>
+  <text x="382.0" y="509" text-anchor="middle" fill="#f1f5f9" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" font-weight="700">Sticky Navigation</text>
+  <text x="382.0" y="525" text-anchor="middle" fill="#94a3b8" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5">8-D, 2-act · Sticky Valves</text>
+  <text x="382.0" y="540" text-anchor="middle" fill="#38bdf8" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.2">Compiled: 101.3 us · 0 tok</text>
+  <rect x="513.0" y="339.7" width="42" height="148.3" rx="4" fill="url(#anchorGrad)"/>
+  <text x="534.0" y="333.7" text-anchor="middle" fill="#94a3b8" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="600">0.478</text>
+  <rect x="565.0" y="201.5" width="42" height="286.5" rx="4" fill="url(#withoutGrad)"/>
+  <text x="586.0" y="195.5" text-anchor="middle" fill="#fdba74" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="700">0.924</text>
+  <polygon points="586.0,205.2 591.5,210.7 586.0,216.2 580.5,210.7" fill="#fde047" stroke="#0f172a" stroke-width="1.2"/>
+  <rect x="617.0" y="202.8" width="42" height="285.2" rx="4" fill="url(#withGrad)"/>
+  <text x="638.0" y="196.8" text-anchor="middle" fill="#7dd3fc" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="700">0.920</text>
+  <polygon points="638.0,207.2 643.5,212.7 638.0,218.2 632.5,212.7" fill="#fde047" stroke="#0f172a" stroke-width="1.2"/>
+  <rect x="520.0" y="147" width="132" height="21" rx="10" fill="#1e3a5f"/>
+  <text x="586.0" y="161.5" text-anchor="middle" fill="#93c5fd" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.8" font-weight="700">-0.004 (parity + safe)</text>
+  <text x="586.0" y="509" text-anchor="middle" fill="#f1f5f9" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" font-weight="700">Regime Stabilizer</text>
+  <text x="586.0" y="525" text-anchor="middle" fill="#94a3b8" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5">6-D, 1-act · Drift + Cliff</text>
+  <text x="586.0" y="540" text-anchor="middle" fill="#38bdf8" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.2">Compiled: 43.9 us · 0 tok</text>
+  <rect x="717.0" y="473.0" width="42" height="15.0" rx="4" fill="url(#anchorGrad)"/>
+  <text x="738.0" y="467.0" text-anchor="middle" fill="#94a3b8" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="600">0.048</text>
+  <rect x="769.0" y="299.5" width="42" height="188.5" rx="4" fill="url(#withoutGrad)"/>
+  <text x="790.0" y="293.5" text-anchor="middle" fill="#fdba74" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="700">0.608</text>
+  <polygon points="790.0,302.7 795.5,308.2 790.0,313.7 784.5,308.2" fill="#fde047" stroke="#0f172a" stroke-width="1.2"/>
+  <rect x="821.0" y="299.5" width="42" height="188.5" rx="4" fill="url(#withGrad)"/>
+  <text x="842.0" y="293.5" text-anchor="middle" fill="#7dd3fc" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="700">0.608</text>
+  <polygon points="842.0,302.7 847.5,308.2 842.0,313.7 836.5,308.2" fill="#fde047" stroke="#0f172a" stroke-width="1.2"/>
+  <rect x="724.0" y="147" width="132" height="21" rx="10" fill="#1e3a5f"/>
+  <text x="790.0" y="161.5" text-anchor="middle" fill="#93c5fd" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.8" font-weight="700">+0.000 (parity + safe)</text>
+  <text x="790.0" y="509" text-anchor="middle" fill="#f1f5f9" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" font-weight="700">Sensor Fusion Lander</text>
+  <text x="790.0" y="525" text-anchor="middle" fill="#94a3b8" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5">10-D, 2-act · 2D Rocket</text>
+  <text x="790.0" y="540" text-anchor="middle" fill="#38bdf8" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.2">Compiled: 43.7 us · 0 tok</text>
+  <rect x="900.0" y="150" width="188.0" height="384" rx="10" fill="#172554" fill-opacity="0.32" stroke="#1d4ed8" stroke-opacity="0.55" stroke-width="1.2"/>
+  <rect x="921.0" y="397.1" width="42" height="90.9" rx="4" fill="url(#anchorGrad)"/>
+  <text x="942.0" y="391.1" text-anchor="middle" fill="#94a3b8" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="600">0.293</text>
+  <rect x="973.0" y="319.6" width="42" height="168.4" rx="4" fill="url(#withoutGrad)"/>
+  <text x="994.0" y="313.6" text-anchor="middle" fill="#fdba74" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="700">0.543</text>
+  <polygon points="994.0,342.5 999.5,348.0 994.0,353.5 988.5,348.0" fill="#fde047" stroke="#0f172a" stroke-width="1.2"/>
+  <rect x="1025.0" y="277.9" width="42" height="210.1" rx="4" fill="url(#withGrad)"/>
+  <text x="1046.0" y="271.9" text-anchor="middle" fill="#7dd3fc" font-family="DejaVu Sans, Arial, sans-serif" font-size="11.5" font-weight="700">0.678</text>
+  <polygon points="1046.0,281.9 1051.5,287.4 1046.0,292.9 1040.5,287.4" fill="#fde047" stroke="#0f172a" stroke-width="1.2"/>
+  <rect x="928.0" y="147" width="132" height="21" rx="10" fill="#064e3b"/>
+  <text x="994.0" y="161.5" text-anchor="middle" fill="#6ee7b7" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.8" font-weight="700">+0.134 vs WITHOUT</text>
+  <text x="994.0" y="509" text-anchor="middle" fill="#f1f5f9" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" font-weight="700">4-Task Mean</text>
+  <text x="994.0" y="525" text-anchor="middle" fill="#94a3b8" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5">All 24 Paired Steps</text>
+  <text x="994.0" y="540" text-anchor="middle" fill="#38bdf8" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.2">Compiled: 59.9 us avg · 0 tok</text>
+  <rect x="48.0" y="568" width="252.5" height="94" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+  <rect x="48.0" y="568" width="5" height="94" rx="2.5" fill="#38bdf8"/>
+  <text x="66.0" y="592" fill="#94a3b8" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5" font-weight="700">MEAN ROBUSTNESS GAIN</text>
+  <text x="66.0" y="625" fill="#38bdf8" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="700">+24.7%</text>
+  <text x="66.0" y="647" fill="#cbd5e1" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.8">0.678 vs 0.543 WITHOUT (+131% vs h0)</text>
+  <rect x="318.5" y="568" width="252.5" height="94" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+  <rect x="318.5" y="568" width="5" height="94" rx="2.5" fill="#34d399"/>
+  <text x="336.5" y="592" fill="#94a3b8" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5" font-weight="700">WORST-CASE FLOOR GAIN</text>
+  <text x="336.5" y="625" fill="#34d399" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="700">+43.3%</text>
+  <text x="336.5" y="647" fill="#cbd5e1" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.8">0.647 vs 0.452 WITHOUT (-77.3% gap)</text>
+  <rect x="589.0" y="568" width="252.5" height="94" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+  <rect x="589.0" y="568" width="5" height="94" rx="2.5" fill="#a78bfa"/>
+  <text x="607.0" y="592" fill="#94a3b8" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5" font-weight="700">ZERO-TOKEN SPEEDUP</text>
+  <text x="607.0" y="625" fill="#a78bfa" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="700">265,626x</text>
+  <text x="607.0" y="647" fill="#cbd5e1" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.8">59.9 us compiled vs 15.91 s direct Qwen</text>
+  <rect x="859.5" y="568" width="252.5" height="94" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1.5"/>
+  <rect x="859.5" y="568" width="5" height="94" rx="2.5" fill="#fbbf24"/>
+  <text x="877.5" y="592" fill="#94a3b8" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5" font-weight="700">SECURITY &amp; GOVERNANCE</text>
+  <text x="877.5" y="625" fill="#fbbf24" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="700">4/4 Blocked</text>
+  <text x="877.5" y="647" fill="#cbd5e1" font-family="DejaVu Sans, Arial, sans-serif" font-size="10.5">4/4 os-injections · 8 shortcuts rejected</text>
 </svg>

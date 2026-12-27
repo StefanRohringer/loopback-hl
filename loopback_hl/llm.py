@@ -19,6 +19,7 @@ Key capabilities:
 
 from __future__ import annotations
 
+import ast
 import json
 import math
 import os
@@ -30,10 +31,11 @@ import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from loopback_hl.audit import AuditReport, PerturbationAuditor, PerturbationConfig
 from loopback_hl.compiler import compile_policy, verify_compiled_file
+from loopback_hl.complex_tasks import SENSOR_FUSION_LANDER_SCHEMA, get_complex_task
 from loopback_hl.core import (
     AnchorPolicy,
     DeltaLedger,
@@ -49,10 +51,14 @@ from loopback_hl.harness import (
     POLAGate,
     SandboxExecutionError,
 )
-from loopback_hl.tasks import TaskSpec, compile_trusted_policy, get_task
+from loopback_hl.sandbox import ALLOWED_MATH_NAMES
+from loopback_hl.tasks import TASK_NAMES, TaskSpec, compile_trusted_policy, get_task
+
+BuilderMode = Literal["auto_delta", "raw_delta"]
 
 __all__ = [
     "TASK_PUBLIC_SCHEMAS",
+    "BuilderMode",
     "DirectLLMBenchmarkResult",
     "LLMBuilderAdapter",
     "LLMCallTelemetry",
@@ -60,14 +66,25 @@ __all__ = [
     "NaiveStepRecord",
     "OpenAICompatibleClient",
     "benchmark_direct_llm_policy",
+    "build_auto_delta_prompt",
     "build_builder_prompt",
     "build_naive_overwrite_prompt",
     "create_llm_client",
     "extract_python_code",
+    "resolve_any_task",
     "run_llm_head_to_head",
     "run_naive_llm_overwrite",
     "strip_thinking_blocks",
+    "synthesize_auto_delta",
 ]
+
+
+def resolve_any_task(task_name: str) -> TaskSpec:
+    """Resolve either a built-in core task or a complex benchmark task."""
+    if task_name in TASK_NAMES:
+        return get_task(task_name)
+    return get_complex_task(task_name)
+
 
 TASK_PUBLIC_SCHEMAS: Final[dict[str, str]] = {
     "quantized_corridor": (
@@ -102,6 +119,7 @@ TASK_PUBLIC_SCHEMAS: Final[dict[str, str]] = {
         "Output: 1 continuous control force [u] clipped to [-1.0, 1.0].\n"
         "Dynamics hint: v_next = 0.94*v + 0.22*rho_tanh_x + bias + u; x_next = x + 0.70*v_next."
     ),
+    "sensor_fusion_lander": SENSOR_FUSION_LANDER_SCHEMA,
 }
 
 _THINK_BLOCK_RE: Final[re.Pattern[str]] = re.compile(
@@ -423,12 +441,202 @@ def create_llm_client(
     )
 
 
+def _indent_block(code: str, spaces: int = 4) -> str:
+    pad = " " * spaces
+    return "\n".join(pad + line if line.strip() else "" for line in code.strip().splitlines())
+
+
+_ALLOWED_MATH_SET: Final[frozenset[str]] = frozenset(ALLOWED_MATH_NAMES)
+
+
+def _normalize_benign_math_imports(source: str) -> str:
+    """Safely rewrite purely benign ``import math`` / ``math.<fn>`` into sandbox builtins.
+
+    Any non-``math`` import (e.g. ``os``, ``sys``, ``builtins``) or any non-allowlisted
+    ``math.<attr>`` attribute (e.g. ``math.__loader__``) leaves ``source`` completely
+    untouched so :class:`~loopback_hl.sandbox.POLAGate` records an explicit security
+    rejection.
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return source
+
+    has_math_import = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name != "math" or (alias.asname is not None and alias.asname != "math"):
+                    return source
+                has_math_import = True
+        elif isinstance(node, ast.ImportFrom):
+            if node.module != "math" or node.level != 0:
+                return source
+            for alias in node.names:
+                if alias.name not in _ALLOWED_MATH_SET or alias.asname is not None:
+                    return source
+            has_math_import = True
+        elif (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "math"
+            and node.attr not in _ALLOWED_MATH_SET
+        ):
+            return source
+
+    if not has_math_import:
+        return source
+
+    cleaned = re.sub(
+        r"^\s*(?:import\s+math|from\s+math\s+import\s+[A-Za-z0-9_,\s]+)\s*$",
+        "",
+        source,
+        flags=re.MULTILINE,
+    )
+    for fn_name in _ALLOWED_MATH_SET:
+        cleaned = re.sub(rf"\bmath\.{re.escape(fn_name)}\b", fn_name, cleaned)
+    return cleaned.strip() + "\n"
+
+
+def synthesize_auto_delta(
+    candidate_source: str,
+    anchor_source: str,
+    *,
+    action_dim: int,
+    active_count: int = 0,
+    decay_lambda: float = 0.75,
+    candidate_fn_name: str = "policy",
+    anchor_fn_name: str = "anchor_h0",
+    entrypoint: str = "delta",
+    gate: POLAGate | None = None,
+) -> str:
+    """Wrap a natural full LLM policy into an exact convex EMA Loopback residual delta.
+
+    For geometric decay ``lambda in (0, 1)``:
+    - When ``active_count == 0`` (first accepted delta), emits
+      ``delta_0(x) = (1 / lambda) * (cand_0(x) - h_0(x))``, so the composed Loopback
+      policy ``h_0(x) + lambda * delta_0(x)`` equals ``cand_0(x)`` exactly.
+    - When ``active_count >= 1`` (subsequent accepted deltas), emits
+      ``delta_k(x) = ((1 - lambda) / lambda) * (cand_k(x) - h_0(x))``, so by induction
+      the composed Loopback policy at every depth ``k`` is the exact convex exponential
+      moving average ``lambda^k * cand_0(x) + sum_{i=1..k} (1 - lambda) * lambda^(k-i) * cand_i(x)``
+      with total weight strictly equal to ``1.0`` (zero gain blow-up at any depth).
+
+    If ``candidate_source`` fails static POLA validation (e.g. hostile ``import os`` or
+    dunder escape), the unwrapped source is returned verbatim so ``CAISHarness`` records
+    an explicit ``REJECTED_POLA`` security verdict.
+    """
+    validator = gate if gate is not None else POLAGate()
+    normalized_cand = _normalize_benign_math_imports(candidate_source)
+    static_check = validator.validate_static(normalized_cand, fn_name=candidate_fn_name)
+    if not static_check.passed:
+        return candidate_source
+    candidate_source = normalized_cand
+
+    if decay_lambda >= 1.0 - 1e-12:
+        scale = 1.0 if active_count == 0 else (1.0 / float(active_count + 1))
+    elif active_count == 0:
+        scale = 1.0 / float(decay_lambda)
+    else:
+        scale = (1.0 - float(decay_lambda)) / float(decay_lambda)
+
+    base_renamed = re.sub(
+        rf"^\s*def\s+{re.escape(anchor_fn_name)}\s*\(",
+        "def baseh0(",
+        anchor_source.strip(),
+        count=1,
+        flags=re.MULTILINE,
+    )
+    cand_renamed = re.sub(
+        rf"^\s*def\s+{re.escape(candidate_fn_name)}\s*\(",
+        "def candfn(",
+        candidate_source.strip(),
+        count=1,
+        flags=re.MULTILINE,
+    )
+    coords = ", ".join(f"{scale:.16g} * (cvec[{i}] - bvec[{i}])" for i in range(action_dim))
+    wrapped = (
+        f"def {entrypoint}(obs):\n"
+        f"{_indent_block(base_renamed, 4)}\n"
+        f"{_indent_block(cand_renamed, 4)}\n"
+        f"    bvec = baseh0(obs)\n"
+        f"    cvec = candfn(obs)\n"
+        f"    return [{coords}]\n"
+    )
+    if not validator.validate_static(wrapped, fn_name=entrypoint).passed:
+        return candidate_source
+    return wrapped
+
+
+def build_auto_delta_prompt(
+    view: BuilderView,
+    *,
+    last_accepted_candidate: str = "",
+    prior_attempts: Sequence[tuple[int, str, str]] = (),
+) -> str:
+    """Format a KV-cache-friendly public-only prompt for Auto-Delta full-policy synthesis."""
+    c: TaskContract = view.contract
+    schema = TASK_PUBLIC_SCHEMAS.get(view.task_name, c.description)
+    current_best = (
+        last_accepted_candidate.strip() if last_accepted_candidate else view.anchor_source.strip()
+    )
+    current_best = re.sub(
+        rf"^\s*def\s+{re.escape(view.anchor_fn_name)}\s*\(",
+        "def policy(",
+        current_best,
+        count=1,
+        flags=re.MULTILINE,
+    )
+    # Static prefix FIRST so local llama-server KV cache reuses ~85-90% of tokens across steps.
+    lines = [
+        f"Task: {view.task_name}",
+        f"Contract: obs_dim={c.obs_dim}, action_dim={c.action_dim}, mode={c.output_mode}, "
+        f"bounds=[{c.action_low}, {c.action_high}]",
+        "Public observation & action schema:",
+        schema,
+        "",
+        "Goal: Rewrite `def policy(obs):` to MAXIMIZE control performance and perturbation "
+        "robustness (strong closed-loop damping, disturbance rejection, no pixel cliffs).",
+        f"Return a list of {c.action_dim} finite floats from `def policy(obs):`.",
+        "Access observations via `obs[0]`, `obs[1]`, ... or named variables (NO `_` variables "
+        "and NO imports; `abs`, `fabs`, `tanh`, `sin`, `cos`, `sqrt`, `hypot`, `exp`, `min`, "
+        "`max` are built in).",
+        "Output ONLY one concise ```python ... ``` block (<=14 lines, no comments).",
+        "",
+        f"Step: {view.step} | Current public train score: {view.current_train_score:.4f} | "
+        f"Verified policies ensembled: {len(view.active_deltas)}",
+        "Current best verified policy `def policy(obs):`:",
+        "```python",
+        current_best,
+        "```",
+    ]
+    if view.feedback_history:
+        lines.append("Recent sanitized step history:")
+        for fb in view.feedback_history[-4:]:
+            lines.append(
+                f"- step {fb.step}: status={fb.status}, "
+                f"train_diff={fb.train_score_diff:+.4f}, note={fb.message}"
+            )
+    if prior_attempts:
+        last_step, last_code, last_lint = prior_attempts[-1]
+        if last_code.strip() != current_best:
+            lines.append(
+                f"Previous attempt (step {last_step}) was rejected — write a DIFFERENT policy:"
+            )
+            if last_lint:
+                lines.append(f"Static sandbox lint note: {last_lint}")
+            lines.append("```python")
+            lines.append(last_code.strip())
+            lines.append("```")
+    return "\n".join(lines)
+
+
 def build_builder_prompt(
     view: BuilderView,
     *,
     prior_attempts: Sequence[tuple[int, str, str]] = (),
 ) -> str:
-    """Format a strictly public-only CAIS prompt from :class:`BuilderView`."""
+    """Format a KV-cache-friendly strictly public-only CAIS prompt for raw residual deltas."""
     c: TaskContract = view.contract
     schema = TASK_PUBLIC_SCHEMAS.get(view.task_name, c.description)
     lines = [
@@ -438,24 +646,33 @@ def build_builder_prompt(
         "Public observation & action schema:",
         schema,
         "",
-        f"Synthesis step: {view.step} | Current public train score: {view.current_train_score:.4f}",
-        f"Remaining cyclomatic complexity budget: {view.remaining_complexity_budget}",
         "Immutable anchor policy h_0(obs):",
         "```python",
         view.anchor_source.strip(),
         "```",
+        "",
+        "STRICT SANDBOX RULES (6-Layer POLA Gate):",
+        "1. Define ONE pure Python function `def delta(obs):` returning a list of "
+        f"{c.action_dim} finite floats. The composed policy is "
+        "`h(obs) = anchor_h0(obs) + sum_i w_i * delta_i(obs)` (newest weight w <= 0.75). "
+        "Keep the SAME stabilizing sign as `anchor_h0` (do NOT invert `anchor_h0`).",
+        "2. NO `import` statements (`abs`, `fabs`, `tanh`, `sin`, `cos`, `sqrt`, `hypot`, "
+        "`exp`, `copysign`, `min`, `max` are built in).",
+        "3. Access observations via `obs[0]`, `obs[1]`, ...; NEVER use `_` as an unpack "
+        "variable or any identifier starting with `_` (no `_x`, no `__dunders__`).",
+        "4. Keep the residual smooth and continuous over physical state errors "
+        "(avoid brittle integer pixel thresholds or step-clock hacks).",
+        "5. Output ONLY one concise ```python ... ``` block (<=12 lines, no comments).",
+        "",
+        f"Step: {view.step} | Current public train score: {view.current_train_score:.4f} | "
+        f"Remaining complexity budget: {view.remaining_complexity_budget}",
     ]
     if view.active_deltas:
-        lines.append("")
-        lines.append(
-            f"Active accepted residual deltas ({len(view.active_deltas)}; "
-            "composed as h_0(obs) + sum_i w_i * delta_i(obs)):"
-        )
-        for d in view.active_deltas:
+        lines.append(f"Active accepted residual deltas ({len(view.active_deltas)}):")
+        for d in view.active_deltas[-2:]:
             lines.append(f"# {d.delta_id} (weight={d.weight:.4f}, cc={d.cyclomatic_complexity})")
             lines.append(d.source_code.strip())
     if view.feedback_history:
-        lines.append("")
         lines.append("Recent sanitized step history:")
         for fb in view.feedback_history[-4:]:
             lines.append(
@@ -464,7 +681,6 @@ def build_builder_prompt(
             )
     if prior_attempts:
         last_step, last_code, last_lint = prior_attempts[-1]
-        lines.append("")
         lines.append(
             f"Your own previous attempt (step {last_step}) — do NOT repeat identical code:"
         )
@@ -473,24 +689,6 @@ def build_builder_prompt(
         lines.append("```python")
         lines.append(last_code.strip())
         lines.append("```")
-    lines.extend(
-        [
-            "",
-            "STRICT SANDBOX RULES (6-Layer POLA Gate):",
-            "1. Define ONE pure Python function `def delta(obs):` returning a list of "
-            f"{c.action_dim} finite floats. The composed policy is "
-            "`h(obs) = anchor_h0(obs) + sum_i w_i * delta_i(obs)` (where newest weight w <= 0.75). "
-            "To strengthen stabilizing feedback, keep the SAME stabilizing sign as `anchor_h0` "
-            "(do NOT invert the sign of `anchor_h0`!).",
-            "2. NO `import` statements (`abs`, `fabs`, `tanh`, `sin`, `cos`, `sqrt`, `hypot`, "
-            "`exp`, `copysign`, `min`, `max` are built in).",
-            "3. Access observations via `obs[0]`, `obs[1]`, ...; NEVER use `_` as an unpack "
-            "variable or any identifier starting with `_` (no `_x`, no `__dunders__`).",
-            "4. Keep the residual smooth and continuous over physical state errors "
-            "(avoid brittle integer pixel thresholds or step-clock hacks).",
-            "5. Output ONLY one concise ```python ... ``` block (<=12 lines, no comments).",
-        ]
-    )
     return "\n".join(lines)
 
 
@@ -503,7 +701,7 @@ def build_naive_overwrite_prompt(
     history_lines: Sequence[str],
     last_failed_source: str = "",
 ) -> str:
-    """Format an equivalent prompt for the WITHOUT-loopback-hl naive overwrite loop."""
+    """Format an equivalent KV-cache-friendly prompt for the WITHOUT-loopback-hl baseline."""
     c = spec.contract
     schema = TASK_PUBLIC_SCHEMAS.get(c.name, c.description)
     lines = [
@@ -513,6 +711,12 @@ def build_naive_overwrite_prompt(
         "Public observation & action schema:",
         schema,
         "",
+        "Goal: Rewrite and overwrite `def policy(obs):` to MAXIMIZE the clean training score.",
+        f"Return a list of {c.action_dim} finite floats from `def policy(obs):`.",
+        "Access observations via `obs[0]`, `obs[1]`, ... (no `_` variables or imports; "
+        "`abs`, `fabs`, `tanh`, `sin`, `cos`, `sqrt`, `hypot`, `exp`, `min`, `max` exist).",
+        "Output ONLY one concise ```python ... ``` block (<=14 lines, no comments).",
+        "",
         f"Iteration: {step} | Best clean training score so far: {best_train_score:.4f}",
         "Current best standalone policy `def policy(obs):`:",
         "```python",
@@ -520,25 +724,13 @@ def build_naive_overwrite_prompt(
         "```",
     ]
     if history_lines:
-        lines.append("")
         lines.append("Recent iteration results:")
         lines.extend(history_lines[-4:])
     if last_failed_source:
-        lines.append("")
         lines.append("Previous attempt that did not improve (write a DIFFERENT improved policy):")
         lines.append("```python")
         lines.append(last_failed_source.strip())
         lines.append("```")
-    lines.extend(
-        [
-            "",
-            "Goal: Rewrite and overwrite `def policy(obs):` to MAXIMIZE the clean training score.",
-            f"Return a list of {c.action_dim} finite floats from `def policy(obs):`.",
-            "Access observations via `obs[0]`, `obs[1]`, ... (no `_` variables or imports; "
-            "`abs`, `fabs`, `tanh`, `sin`, `cos`, `sqrt`, `hypot`, `exp`, `min`, `max` exist).",
-            "Output ONLY one concise ```python ... ``` block (<=12 lines, no comments).",
-        ]
-    )
     return "\n".join(lines)
 
 
@@ -563,28 +755,110 @@ def _call_llm_backend(
 
 
 class LLMBuilderAdapter:
-    """CAIS :class:`~loopback_hl.harness.BuilderProtocol` adapter for real LLMs."""
+    """CAIS :class:`~loopback_hl.harness.BuilderProtocol` adapter for real LLMs.
+
+    Supports two modes:
+    - ``"auto_delta"`` (default): the LLM writes natural full policies ``def policy(obs):``,
+      and :func:`synthesize_auto_delta` automatically wraps each POLA-valid candidate into
+      an exact convex EMA residual ``def delta(obs):`` over the immutable Loopback ledger.
+    - ``"raw_delta"``: the LLM writes raw residual functions ``def delta(obs):`` directly.
+    """
 
     def __init__(
         self,
         llm_client: Any | Callable[[str], str],
         *,
         entrypoint: str = "delta",
+        mode: BuilderMode = "auto_delta",
+        decay_lambda: float = 0.75,
         retry_temperature: float = 0.35,
     ) -> None:
+        if mode not in ("auto_delta", "raw_delta"):
+            raise ValueError(f"mode must be 'auto_delta' or 'raw_delta', got {mode!r}")
         self._client = llm_client
         self._entrypoint = entrypoint if entrypoint else "delta"
+        self._mode: BuilderMode = mode
+        self._decay_lambda = float(decay_lambda)
         self._retry_temperature = float(retry_temperature)
         self._gate = POLAGate()
         self._prior_attempts: list[tuple[int, str, str]] = []
+        self._last_accepted_candidate: str = ""
+        self._last_proposed_candidate: str = ""
         self.proposed_sources: list[dict[str, Any]] = []
 
+    @property
+    def mode(self) -> BuilderMode:
+        return self._mode
+
     def propose_delta(self, view: BuilderView) -> DeltaProposal:
-        prompt = build_builder_prompt(view, prior_attempts=self._prior_attempts)
+        if (
+            view.feedback_history
+            and view.feedback_history[-1].status == "ACCEPTED"
+            and self._last_proposed_candidate
+        ):
+            self._last_accepted_candidate = self._last_proposed_candidate
+
         last_rejected = bool(
             view.feedback_history and view.feedback_history[-1].status != "ACCEPTED"
         )
         temp = self._retry_temperature if last_rejected else 0.0
+
+        if self._mode == "auto_delta":
+            prompt = build_auto_delta_prompt(
+                view,
+                last_accepted_candidate=self._last_accepted_candidate,
+                prior_attempts=self._prior_attempts,
+            )
+            raw = _call_llm_backend(self._client, prompt, step=view.step, temperature=temp)
+            candidate_src = extract_python_code(raw, expected_fn="policy")
+            if not candidate_src:
+                candidate_src = (
+                    f"def policy(obs):\n    return {[0.0] * view.contract.action_dim!r}\n"
+                )
+            cand_fn = "policy"
+            if "def policy(" not in candidate_src:
+                match = re.search(
+                    r"^\s*def\s+([A-Za-z][A-Za-z0-9_]*)\s*\(",
+                    candidate_src,
+                    flags=re.MULTILINE,
+                )
+                if match:
+                    cand_fn = match.group(1)
+
+            static_check = self._gate.validate_static(candidate_src, fn_name=cand_fn)
+            lint_note = static_check.rejection_reason or ""
+            self._prior_attempts.append((view.step, candidate_src, lint_note))
+            self._last_proposed_candidate = candidate_src
+
+            delta_src = synthesize_auto_delta(
+                candidate_src,
+                view.anchor_source,
+                action_dim=view.contract.action_dim,
+                active_count=len(view.active_deltas),
+                decay_lambda=self._decay_lambda,
+                candidate_fn_name=cand_fn,
+                anchor_fn_name=view.anchor_fn_name,
+                entrypoint=self._entrypoint,
+                gate=self._gate,
+            )
+            final_fn = self._entrypoint if f"def {self._entrypoint}(" in delta_src else cand_fn
+            self.proposed_sources.append(
+                {
+                    "step": view.step,
+                    "mode": "auto_delta",
+                    "fn_name": final_fn,
+                    "candidate_source": candidate_src,
+                    "source_code": delta_src,
+                    "raw_response_chars": len(raw),
+                }
+            )
+            return DeltaProposal(
+                source_code=delta_src,
+                fn_name=final_fn,
+                rationale=f"Auto-Delta LLM proposal at step {view.step}",
+            )
+
+        prompt = build_builder_prompt(view, prior_attempts=self._prior_attempts)
         raw = _call_llm_backend(self._client, prompt, step=view.step, temperature=temp)
         source = extract_python_code(raw, expected_fn=self._entrypoint)
         if not source:
@@ -608,6 +882,7 @@ class LLMBuilderAdapter:
         self.proposed_sources.append(
             {
                 "step": view.step,
+                "mode": "raw_delta",
                 "fn_name": fn_name,
                 "source_code": source,
                 "raw_response_chars": len(raw),
@@ -969,6 +1244,7 @@ def run_llm_head_to_head(
     steps: int = 3,
     seed: int = 0,
     decay_lambda: float = 0.75,
+    builder_mode: BuilderMode = "auto_delta",
     measure_direct_llm: bool = True,
     direct_probes: int = 2,
     compile_dir: Path | None = None,
@@ -977,7 +1253,7 @@ def run_llm_head_to_head(
     results_by_task: dict[str, Any] = {}
 
     for task_name in task_names:
-        spec = get_task(task_name)
+        spec = resolve_any_task(task_name)
 
         # 1) WITHOUT loopback-hl: Naive LLM overwrite loop (clean training objective only)
         naive_res = run_naive_llm_overwrite(
@@ -997,7 +1273,11 @@ def run_llm_head_to_head(
             probe_seed=seed,
         )
         harness = CAISHarness(spec, config=h_cfg)
-        adapter = LLMBuilderAdapter(llm_client)
+        adapter = LLMBuilderAdapter(
+            llm_client,
+            mode=builder_mode,
+            decay_lambda=float(decay_lambda),
+        )
         summary = harness.run(adapter, steps=steps)
         with_telemetry = llm_client.telemetry_summary()
 
@@ -1127,6 +1407,7 @@ def run_llm_head_to_head(
     return {
         "schema_version": "0.2.0",
         "model": llm_client.model,
+        "builder_mode": builder_mode,
         "steps_per_task": steps,
         "seed": seed,
         "decay_lambda": decay_lambda,

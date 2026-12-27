@@ -22,7 +22,13 @@ from loopback_hl.harness import (
     POLAGate,
     SequenceBuilder,
 )
-from loopback_hl.llm import LLMBuilderAdapter, create_llm_client, run_llm_head_to_head
+from loopback_hl.llm import (
+    BuilderMode,
+    LLMBuilderAdapter,
+    create_llm_client,
+    resolve_any_task,
+    run_llm_head_to_head,
+)
 from loopback_hl.tasks import get_task, list_tasks
 
 __all__ = ["build_parser", "main"]
@@ -65,7 +71,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     if not math.isfinite(args.decay_lambda) or not (0.0 < args.decay_lambda <= 1.0):
         raise ValueError(f"--decay-lambda must be in (0.0, 1.0], got {args.decay_lambda}")
 
-    spec = get_task(args.task)
+    spec = resolve_any_task(args.task)
     lb_cfg = LoopbackConfig(decay_lambda=float(args.decay_lambda))
     h_cfg = HarnessConfig(
         max_consecutive_failures=max(5, args.steps + 1),
@@ -84,7 +90,16 @@ def _cmd_run(args: argparse.Namespace) -> int:
             timeout_s=float(getattr(args, "llm_timeout", 180.0)),
             enable_thinking=bool(getattr(args, "enable_thinking", False)),
         )
-        builder = LLMBuilderAdapter(client)
+        bmode: BuilderMode = (
+            "raw_delta"
+            if getattr(args, "builder_mode", "auto_delta") == "raw_delta"
+            else "auto_delta"
+        )
+        builder = LLMBuilderAdapter(
+            client,
+            mode=bmode,
+            decay_lambda=float(args.decay_lambda),
+        )
         summary = harness.run(builder, steps=int(args.steps))
         llm_telemetry = client.telemetry_summary()
     else:
@@ -390,12 +405,16 @@ def _cmd_llm_compare(args: argparse.Namespace) -> int:
         enable_thinking=bool(args.enable_thinking),
     )
     compile_dir = Path(args.compile_dir) if args.compile_dir else None
+    bmode: BuilderMode = (
+        "raw_delta" if getattr(args, "builder_mode", "auto_delta") == "raw_delta" else "auto_delta"
+    )
     report = run_llm_head_to_head(
         task_names,
         client,
         steps=int(args.steps),
         seed=int(args.seed),
         decay_lambda=float(args.decay_lambda),
+        builder_mode=bmode,
         measure_direct_llm=not bool(args.skip_direct),
         direct_probes=int(args.direct_probes),
         compile_dir=compile_dir,
@@ -493,6 +512,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="HTTP timeout in seconds per LLM completion call.",
     )
     p_run.add_argument(
+        "--builder-mode",
+        choices=("auto_delta", "raw_delta"),
+        default="auto_delta",
+        help="LLM synthesis mode: auto_delta (exact convex EMA wrapper) or raw_delta.",
+    )
+    p_run.add_argument(
         "--enable-thinking",
         action="store_true",
         help="Enable reasoning <think> blocks on thinking-capable LLMs (disabled by default).",
@@ -576,6 +601,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=180.0,
         help="HTTP timeout in seconds per completion call.",
+    )
+    p_lcmp.add_argument(
+        "--builder-mode",
+        choices=("auto_delta", "raw_delta"),
+        default="auto_delta",
+        help="LLM synthesis mode: auto_delta (default) or raw_delta.",
     )
     p_lcmp.add_argument(
         "--enable-thinking",

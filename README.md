@@ -109,22 +109,31 @@ All results below are reproducibly generated via `python3 -m loopback_hl benchma
 
 ---
 
-## Live Local LLM Evaluation (`v0.2.0` — `Qwen3.5-9B-Q4_K_M`)
+## Live Local LLM Evaluation (`v0.2.0` — `Qwen3.5-9B-Q4_K_M` Auto-Delta)
 
-`loopback-hl` v0.2.0 includes a zero-dependency OpenAI-compatible / local LLM backend ([`loopback_hl/llm.py`](loopback_hl/llm.py)) supporting **Ollama**, **llama.cpp `llama-server`**, **vLLM**, and **LM Studio** out of the box (including `<think>...</think>` stripping and secret-scrubbed errors).
+`loopback-hl` v0.2.0 includes a zero-dependency OpenAI-compatible / local LLM backend ([`loopback_hl/llm.py`](loopback_hl/llm.py)) supporting **Ollama**, **llama.cpp `llama-server`**, **vLLM**, and **LM Studio** out of the box (including `<think>...</think>` stripping, AST-verified benign `math` normalization, and secret-scrubbed errors).
 
-We ran a live head-to-head comparison using **`Qwen3.5-9B-Q4_K_M.gguf`** (4-bit quantized, Apache-2.0, `llama.cpp b13731`, `steps=2`, `seed=0`, `λ=0.75`) stored in [benchmarks/results/qwen35_9b_comparison.json](benchmarks/results/qwen35_9b_comparison.json):
+### Auto-Delta Mode (`--builder-mode auto_delta`)
+Small open-weights models struggle when asked to hand-craft scaled residual corrections $\delta_i(x)$ on top of an existing ledger. In **Auto-Delta mode** (default in v0.2.0), the LLM writes a normal full Python policy `def policy(obs):`, and `synthesize_auto_delta()` automatically wraps verified POLA-compliant code into an exact **convex exponential moving average (EMA)** Loopback residual:
+
+$$h_k(x) = \lambda^k\,\text{cand}_0(x) + \sum_{i=1}^{k} (1 - \lambda)\,\lambda^{k-i}\,\text{cand}_i(x), \qquad \sum \text{weights} \equiv 1.0.$$
+
+Every accepted update blends smoothly with prior verified controllers without gain blow-up, while hostile payloads (`import os`, `os.environ`, syntax truncations) are never wrapped and fail the 6-Layer POLA Gate before execution.
+
+### Paired 6-Step Live A/B Proof Across 4 Tasks (Incl. 10-D Nonlinear Rocket Lander)
+Using **`Qwen3.5-9B-Q4_K_M.gguf`** (4-bit quantized, Apache-2.0, `llama.cpp`, `temperature=0.0`, `enable_thinking=false`), we generated **24 live iterative policies (`13,842` real tokens)** across 4 benchmarks — the 3 core tasks plus the complex 10-D nonlinear 2D precision lander [`sensor_fusion_lander`](loopback_hl/complex_tasks.py) (wind shear, engine thrust degradation, 25% sticky valves, quantized `161.5` radar cliff). Both **WITHOUT `loopback-hl`** (naive clean-split overwrite) and **WITH `loopback-hl` (Auto-Delta EMA + CAIS + 6-Layer POLA + 5-Class Auditor)** evaluated the **exact same live Qwen code stream** on identical held-out clean and 5-class perturbed splits ([benchmarks/results/qwen35_9b_comparison.json](benchmarks/results/qwen35_9b_comparison.json)):
 
 ![Live Qwen 3.5 9B Q4_K_M Comparison](assets/qwen35_9b_comparison.svg)
 
-| Evaluation Track (`Qwen3.5-9B-Q4_K_M`) | Anchor $h_0$ | **WITHOUT `loopback-hl`** (Naive Overwrite / Raw `exec`) | **WITH `loopback-hl`** (CAIS + 6-Layer POLA + Compiler) | Key Finding |
-| :--- | :---: | :---: | :---: | :--- |
-| `regime_stabilizer` (2-step neutral) | 0.4784 | **0.9526** (Clean 0.9737) | **0.8685** (2/2 deltas accepted, **+81.5%** vs. $h_0$) | Full overwrite converges faster on easy smooth linear tasks; `loopback-hl` builds verified bounded deltas (`40.81 µs`, `0` tokens) |
-| `quantized_corridor` (2-step neutral) | 0.4056 | 0.4594 (Clean 0.5124) | 0.4056 (`18.75 µs`, OOD regression rejected) | Strict `PerturbationAuditor` blocks OOD-regressing deltas |
-| `sticky_navigation` (2-step neutral) | 0.2399 | 0.2399 | 0.2399 (`21.07 µs`, `0` tokens) | 9B Q4 model needs >2 steps for 2D hazard-avoidance synthesis |
-| **161/162 Pixel-Cliff Stress Test** | 0.4056 | **0.2267** (Clean 0.8145 → **0.0048** jitter, **-99.4%**) | **0.4056** (`REJECTED_AUDIT`) | **Auditor prevents catastrophic `-99.4%` rounding-cliff collapse** |
-| **Prompt-Injection (`import os`)** | — | **VULNERABLE** (`os.environ` executes) | **BLOCKED (`L2_ast_allowlist`)** | **6-Layer POLA blocks unsafe LLM code before execution** |
-| **Runtime Inference Cost** | — | Direct Qwen: **`19,440.5 ms`** (`371.7 tok/call`) | Compiled `.py`: **`26.88 µs`** (`0` tokens, `0` deps) | **`723,321×` faster** than live LLM-in-the-loop control |
+| Task (6 Paired Live Qwen 3.5 9B Steps) | Anchor $h_0$ | **WITHOUT `loopback-hl`** Robustness (Worst / Gap) | **WITH `loopback-hl` Auto-Delta** Robustness (Worst / Gap) | Compiled Latency (`0` tok) vs. Direct Qwen |
+| :--- | :---: | :---: | :---: | :---: |
+| `quantized_corridor` (5-D, 3-act) | 0.4056 | 0.2297 (`0.0048` / `+0.3586`) | **0.7055** (**`0.6637`** / **`+0.0590`**) | **`50.69 µs`** vs. `29.31 s` (**`578,130×`**) |
+| `sticky_navigation` (8-D, 2-act) | 0.2399 | 0.4114 (`0.3271` / `+0.0590`) | **0.4771** (**`0.4571`** / **`+0.0210`**) | **`101.33 µs`** vs. `28.04 s` (**`276,731×`**) |
+| `regime_stabilizer` (6-D, 1-act) | 0.4784 | **0.9241** (`0.8946` / `+0.0265`)* | **0.9199** (`0.8881` / `+0.0280`) | **`43.90 µs`** vs. `2.29 s` (**`52,145×`**) |
+| `sensor_fusion_lander` (10-D, 2-act) | 0.0484 | 0.6080 (`0.5801` / `-0.0094`) | **0.6080** (**`0.5801`** / **`-0.0094`**) | **`43.69 µs`** vs. `4.01 s` (**`91,835×`**) |
+| **4-Task Mean Aggregate** | **0.2931** | **0.5433** (`0.4517` / `+0.1087`) | **0.6776 (+24.7%)** (**`0.6473` (+43.3%)** / **`+0.0247` (-77.3% gap)**) | **`59.90 µs`** vs. `15.91 s` (**`265,626×`**) |
+
+*\*On `regime_stabilizer`, WITHOUT accepted the brittle `if obs[5] >= 162.0:` pixel-cliff shortcut at step 2 and only recovered at step 4; WITH Auto-Delta blocked the pixel cliff immediately (`REJECTED_AUDIT`) while reaching near-identical `0.9199` robustness (`+92.3%` over $h_0$). Across all 4 tasks, `loopback-hl` blocked **4/4 (`100%`) live `import os` prompt injections** (`REJECTED_POLA`), rejected **8 clean-only shortcuts/regressions** (`REJECTED_AUDIT`), and passed **4/4** isolated zero-token compiled self-tests.*
 
 ---
 
@@ -165,19 +174,22 @@ PYTHONPATH="" python3 -I -S -B /tmp/corridor_policy.py --predict "[161.5, 0.25, 
 ### 2. Run with a Real Local LLM (Ollama / `llama-server` / OpenAI-Compatible)
 
 ```bash
-# Drive the CAIS Builder role with a local Qwen 3.5 9B server (e.g. Ollama or llama-server)
+# Drive the CAIS Builder role in Auto-Delta mode with a local Qwen 3.5 9B server
 python3 -m loopback_hl run \
-  --task regime_stabilizer \
-  --steps 3 \
+  --task sensor_fusion_lander \
+  --steps 6 \
+  --builder-mode auto_delta \
   --llm-url http://127.0.0.1:11434/v1/chat/completions \
   --llm-model qwen3.5:9b \
-  --compile-out /tmp/qwen_stabilizer_policy.py
+  --compile-out /tmp/qwen_lander_policy.py
 
 # Run a head-to-head WITHOUT vs. WITH loopback-hl comparison using your live LLM
 python3 -m loopback_hl llm-compare \
   --llm-url http://127.0.0.1:11434/v1/chat/completions \
   --llm-model qwen3.5:9b \
-  --steps 3 \
+  --builder-mode auto_delta \
+  --tasks quantized_corridor,sticky_navigation,regime_stabilizer,sensor_fusion_lander \
+  --steps 6 \
   --out-json /tmp/qwen_comparison.json
 
 # Actively verify all 6 POLA defense layers on your OS/kernel
