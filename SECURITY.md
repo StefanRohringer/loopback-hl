@@ -4,7 +4,7 @@
 
 Our security architecture operationalizes two foundational design frameworks:
 
-1. **CAIS Separation of Duties** (Krier, *Comprehensive AI Services and the Separation of Duties*, arXiv:2612.04545; Drexler, 2019): authority is split across three mutually isolated roles (**Builder**, **POLA Gate**, and **Auditor**) so no single component can simultaneously author, execute, and approve its own policy deltas.
+1. **CAIS Separation of Duties** (Krier, *Intelligence as a Resource*, arXiv:2612.04545; Drexler, 2019): authority is split across three mutually isolated roles (**Builder**, **POLA Gate**, and **Auditor**) so no single component can simultaneously author, execute, and approve its own policy deltas.
 2. **Principle of Least Authority (POLA)** (Miller, Yee, & Shapiro, 2005; Miller & Drexler, 1988): untrusted code receives zero ambient filesystem, network, process, environment, or reflection authority — only pure scalar math and bounded container operations over a numeric observation tuple.
 
 ---

@@ -11,8 +11,8 @@ inspired by and synthesizing mathematical and architectural concepts from the
 following works:
 
 A. Loopback Depth-Memory & Geometric Residual Decay
-   - Yanchen Ouyang, Yuxuan Wang, Yizhou Liu, Zhejian Lai, Yijun Wang, et al.
-     "Loopback Transformer: Depth-Memory with Pure Deltas and Geometric Decay."
+   - Xuan Ouyang, Zefan Cai, Chenlong Zhang, Cheng Luo, Ke Wan, and Junjie Hu.
+     "Loopback Transformer: Towards a Unified View of Residual Looped Transformers."
      arXiv:2611.07226v1 (2026). URL: https://arxiv.org/abs/2611.07226
    - Preprint text licensed under Creative Commons Attribution 4.0 International
      (CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/).
@@ -27,7 +27,7 @@ A. Loopback Depth-Memory & Geometric Residual Decay
      or Triton source code from `yancyou/Loopback` is copied or bundled.
 
 B. CAIS Role Separation of Duties & Principle of Least Authority (POLA)
-   - Sébastien Krier. "Comprehensive AI Services and the Separation of Duties."
+   - Sébastien Krier. "Intelligence as a Resource."
      arXiv:2612.04545v2 (2026). URL: https://arxiv.org/abs/2612.04545
    - Preprint text licensed under Creative Commons Attribution 4.0 International
      (CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/).

@@ -17,19 +17,25 @@ keywords:
   - "zero-token-policy"
 references:
   - type: article
-    title: "Loopback Transformer: Depth-Memory with Pure Deltas and Geometric Decay"
+    title: "Loopback Transformer: Towards a Unified View of Residual Looped Transformers"
     authors:
       - family-names: "Ouyang"
-        given-names: "Yanchen"
-      - family-names: "Wang"
-        given-names: "Yuxuan"
-      - family-names: "Liu"
-        given-names: "Yizhou"
+        given-names: "Xuan"
+      - family-names: "Cai"
+        given-names: "Zefan"
+      - family-names: "Zhang"
+        given-names: "Chenlong"
+      - family-names: "Luo"
+        given-names: "Cheng"
+      - family-names: "Wan"
+        given-names: "Ke"
+      - family-names: "Hu"
+        given-names: "Junjie"
     year: 2026
     url: "https://arxiv.org/abs/2611.07226"
     notes: "arXiv:2611.07226v1 (CC BY 4.0); reference code yancyou/Loopback (MIT)"
   - type: article
-    title: "Comprehensive AI Services and the Separation of Duties"
+    title: "Intelligence as a Resource"
     authors:
       - family-names: "Krier"
         given-names: "Sebastien"

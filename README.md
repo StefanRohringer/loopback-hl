@@ -12,7 +12,7 @@
 
 Coding agents can synthesize compact programmatic policies that outperform large neural networks on clean training environments — a paradigm Jiayi Weng calls **Heuristic Learning (HL)** ([*Beating Neural Nets with Code*](https://trinkle23897.github.io/beating-neural-nets/)). Yet raw iterative code patching suffers from three acute failure modes:
 
-1. **Quantization & Threshold Cliffs ("The Seaquest Cliff"):** In Weng's Atari experiments, a synthesized Seaquest program scored **615,070** on clean episodes — then collapsed by **569,800** points down to **45,270** when a quantized pixel coordinate shifted across a single integer boundary (**161** vs. **162**). Similarly, an open-loop Montezuma's Revenge script reached **389,348** on deterministic episodes before crashing to **15,973** under **25%** sticky actions.
+1. **Quantization & Threshold Cliffs ("The Seaquest Cliff"):** In Weng's Atari experiments, the same synthesized Seaquest program scored **615,070** on Linux x86-64 (**161**) versus **569,800** on macOS arm64 (**162**) — a **45,270**-point single-episode swing when one resized half-integer pixel (`161.5`) rounded across an integer boundary. Similarly, an open-loop Montezuma's Revenge script reached **389,348** on deterministic episodes before crashing to **15,973** under **25%** sticky actions.
 2. **Unbounded Patch Drift & Gain Blow-Up:** Naive overwrite loops discard working baseline behavior, while unweighted residual accumulation ($\lambda = 1.0$) lets step-by-step patches compound without bound ($B_s = s + 1 \to \infty$), driving closed-loop feedback gains past stability margins.
 3. **Unseparated Agent Authority:** When the same coding agent writes arbitrary Python, executes it in-process, and inspects the evaluation split, prompt injection or reward hacking can escape the sandbox or overfit private test seeds.
 
@@ -187,8 +187,8 @@ Full license provenance, **CC BY 4.0** attributions, clean-room engineering reco
 }
 
 @article{ouyang2026loopback,
-  author  = {Ouyang, Yanchen and Wang, Yuxuan and Liu, Yizhou and Lai, Zhejian and Wang, Yijun and others},
-  title   = {Loopback Transformer: Depth-Memory with Pure Deltas and Geometric Decay},
+  author  = {Ouyang, Xuan and Cai, Zefan and Zhang, Chenlong and Luo, Cheng and Wan, Ke and Hu, Junjie},
+  title   = {Loopback Transformer: Towards a Unified View of Residual Looped Transformers},
   journal = {arXiv preprint arXiv:2611.07226},
   year    = {2026},
   url     = {https://arxiv.org/abs/2611.07226},
@@ -197,7 +197,7 @@ Full license provenance, **CC BY 4.0** attributions, clean-room engineering reco
 
 @article{krier2026cais,
   author  = {Krier, S{\'e}bastien},
-  title   = {Comprehensive {AI} Services and the Separation of Duties},
+  title   = {Intelligence as a Resource},
   journal = {arXiv preprint arXiv:2612.04545},
   year    = {2026},
   url     = {https://arxiv.org/abs/2612.04545},

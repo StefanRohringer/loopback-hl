@@ -51,12 +51,12 @@ Under **PEP 503**, runs of `-`, `_`, and `.` normalize to a single hyphen (`loop
 
 ### Source-by-Source License Audit
 
-1. **Ouyang et al. (2026), *Loopback Transformer* (`arXiv:2611.07226v1`)**
+1. **Xuan Ouyang, Zefan Cai, Chenlong Zhang, Cheng Luo, Ke Wan, & Junjie Hu (2026), *Loopback Transformer: Towards a Unified View of Residual Looped Transformers* (`arXiv:2611.07226v1`)**
    - Preprint URL: https://arxiv.org/abs/2611.07226 — licensed under **CC BY 4.0** (https://creativecommons.org/licenses/by/4.0/).
    - Companion GitHub repository: `yancyou/Loopback` — licensed under the **MIT License**.
    - Compliance: Full attribution, URI, CC BY 4.0 license link, adaptation description, and explicit no-endorsement statement are provided in [NOTICE](../NOTICE) and [CITATION.cff](../CITATION.cff). Zero lines of PyTorch/Triton code were copied.
 
-2. **Sébastien Krier (2026), *Comprehensive AI Services and the Separation of Duties* (`arXiv:2612.04545v2`)**
+2. **Sébastien Krier (2026), *Intelligence as a Resource* (`arXiv:2612.04545v2`)**
    - Preprint URL: https://arxiv.org/abs/2612.04545 — licensed under **CC BY 4.0** (https://creativecommons.org/licenses/by/4.0/).
    - Foundational capability-security and CAIS lineage also cited: **K. Eric Drexler (2019)**, **Mark S. Miller & K. Eric Drexler (1988)**, and **Mark S. Miller, Ka-Ping Yee, & Jonathan Shapiro (2005)**.
    - Compliance: Full attribution, URI, CC BY 4.0 link, adaptation summary, and explicit no-endorsement notice are included in [NOTICE](../NOTICE) and [CITATION.cff](../CITATION.cff).
