@@ -585,6 +585,9 @@ class CAISHarness:
             for rec, weight in self._ledger.active_weighted_deltas()
         )
         anchor: AnchorPolicy = self._ledger.anchor
+        rounded_probes = tuple(
+            tuple(round(float(val), 6) for val in row) for row in self._probes
+        )
         return BuilderView(
             task_name=anchor.contract.name,
             contract=anchor.contract,
@@ -592,8 +595,8 @@ class CAISHarness:
             anchor_fn_name=anchor.fn_name,
             step=len(self._ledger.records),
             active_deltas=active_summaries,
-            probe_observations=self._probes,
-            current_train_score=round(train_score, 8),
+            probe_observations=rounded_probes,
+            current_train_score=round(train_score, 6),
             remaining_complexity_budget=self._ledger.remaining_complexity_budget(),
             allowed_builtins=tuple(sorted((*ALLOWED_BUILTIN_NAMES, *ALLOWED_MATH_NAMES))),
             allowed_container_attrs=tuple(sorted(SAFE_CONTAINER_ATTRS)),

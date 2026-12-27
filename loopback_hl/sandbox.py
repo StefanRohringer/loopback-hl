@@ -182,6 +182,9 @@ _EXTRA_FORBIDDEN_NODES: Final[tuple[type[ast.AST], ...]] = (
 _ALLOWED_NODES: Final[tuple[type[ast.AST], ...]] = tuple(
     node for node in _TASK_ALLOWED_AST_NODES if node not in _EXTRA_FORBIDDEN_NODES
 )
+_IMMEDIATE_GENEXP_CONSUMERS: Final[frozenset[str]] = frozenset(
+    {"all", "any", "list", "max", "min", "sorted", "sum", "tuple"}
+)
 
 _LAYER_STATIC_CAPS: Final[str] = "L1_static_caps"
 _LAYER_AST_ALLOWLIST: Final[str] = "L2_ast_allowlist"
@@ -437,6 +440,18 @@ def analyze_source(
     except (SyntaxError, ValueError, RecursionError, MemoryError) as exc:
         raise POLAViolationError(f"Source failed to parse: {type(exc).__name__}: {exc}") from exc
 
+    consumed_genexps: set[int] = set()
+    for cand in ast.walk(tree):
+        if (
+            isinstance(cand, ast.Call)
+            and isinstance(cand.func, ast.Name)
+            and cand.func.id in _IMMEDIATE_GENEXP_CONSUMERS
+            and len(cand.args) == 1
+            and not cand.keywords
+            and isinstance(cand.args[0], ast.GeneratorExp)
+        ):
+            consumed_genexps.add(id(cand.args[0]))
+
     node_count = 0
     max_depth = 0
     complexity = 1
@@ -450,7 +465,10 @@ def analyze_source(
             raise POLAViolationError(f"AST exceeds {lim.max_ast_nodes}-node cap")
         if max_depth > lim.max_ast_depth:
             raise POLAViolationError(f"AST depth exceeds {lim.max_ast_depth}-level cap")
-        if not isinstance(node, _ALLOWED_NODES):
+        if isinstance(node, ast.GeneratorExp):
+            if id(node) not in consumed_genexps:
+                raise POLAViolationError("Disallowed syntax: GeneratorExp")
+        elif not isinstance(node, _ALLOWED_NODES):
             raise POLAViolationError(f"Disallowed syntax: {type(node).__name__}")
         if isinstance(node, (ast.If, ast.For, ast.IfExp)):
             complexity += 1
@@ -506,7 +524,14 @@ def analyze_source(
                 and abs(val) > _MAX_INT_CONSTANT
             ):
                 raise POLAViolationError("Integer constant exceeds magnitude cap")
-        elif isinstance(node, ast.Expr) and not isinstance(node.value, ast.Constant):
+        elif isinstance(node, ast.Expr) and not (
+            isinstance(node.value, ast.Constant)
+            or (
+                isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Attribute)
+                and node.value.func.attr in SAFE_CONTAINER_ATTRS
+            )
+        ):
             raise POLAViolationError("Bare expression statements are not allowed")
         elif isinstance(node, ast.BinOp):
             _check_exponent(node.op, node.right, lim.max_static_exponent)
