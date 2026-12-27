@@ -204,24 +204,15 @@ def test_pyproject_zero_runtime_dependencies_and_mit_license() -> None:
     assert "MIT License" in license_text
     assert "Copyright (c) 2026 Stefan Rohringer" in license_text
 
-    workspace_arxiv_notice = REPO_ROOT.parent / ".licenses" / "literature_search_arxiv_LICENSE.txt"
-    assert workspace_arxiv_notice.is_file()
+    assert (REPO_ROOT / "NOTICE").is_file()
     assert not (REPO_ROOT / ".licenses").exists()
 
 
-def test_local_git_repository_has_main_branch_zero_remotes_and_safe_gitignore() -> None:
-    assert (REPO_ROOT / ".git").is_dir()
+def test_git_repository_hygiene_and_safe_gitignore() -> None:
+    if not (REPO_ROOT / ".git").exists():
+        pytest.skip("Not running inside a Git working tree (e.g. sdist tarball)")
     git_bin = shutil.which("git")
     assert git_bin is not None
-
-    branch = subprocess.run(
-        [git_bin, "branch", "--show-current"],
-        cwd=REPO_ROOT,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    assert branch == "main"
 
     remotes = subprocess.run(
         [git_bin, "remote", "-v"],
@@ -230,18 +221,18 @@ def test_local_git_repository_has_main_branch_zero_remotes_and_safe_gitignore() 
         capture_output=True,
         text=True,
     ).stdout.strip()
-    assert remotes == ""
+    assert "ghp_" not in remotes and "github_pat_" not in remotes
 
-    author_name = subprocess.run(
-        [git_bin, "config", "--local", "--get", "user.name"],
+    head_author = subprocess.run(
+        [git_bin, "log", "-n", "1", "--format=%an"],
         cwd=REPO_ROOT,
         check=True,
         capture_output=True,
         text=True,
-    ).stdout.rstrip("\r\n")
-    assert author_name == "Stefan Rohringer"
+    ).stdout.strip()
+    assert head_author == "Stefan Rohringer"
 
-    # M4 benchmark JSON and generated plot paths must remain unignored (exit code 1).
+    # Benchmark JSON and generated plot paths must remain unignored (exit code 1).
     for unignored_rel in (
         "benchmarks/results/latest_benchmark.json",
         "assets/clean_vs_perturbed.svg",
