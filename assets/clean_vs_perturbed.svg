@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="500" viewBox="0 0 880 500">
+  <title>Loopback-HL Benchmark: Clean Score vs. Perturbed Robustness</title>
+  <desc>Mean across all 3 control tasks and seeds (higher score and smaller gap are better)</desc>
+  <rect x="0" y="0" width="880" height="500" fill="#FAFBFD"/>
+  <rect x="12" y="12" width="856" height="476" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="440" y="44" text-anchor="middle" font-family="sans-serif" font-size="18" font-weight="bold" fill="#0F172A">Loopback-HL Benchmark: Clean Score vs. Perturbed Robustness</text>
+  <text x="440" y="66" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#475569">Mean across all 3 control tasks and seeds (higher score and smaller gap are better)</text>
+  <line x1="90" y1="400.0" x2="830" y2="400.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="80" y="404.0" text-anchor="end" font-family="sans-serif" font-size="11" fill="#475569">0.0</text>
+  <line x1="90" y1="342.0" x2="830" y2="342.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="80" y="346.0" text-anchor="end" font-family="sans-serif" font-size="11" fill="#475569">0.2</text>
+  <line x1="90" y1="284.0" x2="830" y2="284.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="80" y="288.0" text-anchor="end" font-family="sans-serif" font-size="11" fill="#475569">0.4</text>
+  <line x1="90" y1="226.0" x2="830" y2="226.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="80" y="230.0" text-anchor="end" font-family="sans-serif" font-size="11" fill="#475569">0.6</text>
+  <line x1="90" y1="168.0" x2="830" y2="168.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="80" y="172.0" text-anchor="end" font-family="sans-serif" font-size="11" fill="#475569">0.8</text>
+  <line x1="90" y1="110.0" x2="830" y2="110.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="80" y="114.0" text-anchor="end" font-family="sans-serif" font-size="11" fill="#475569">1.0</text>
+  <line x1="90" y1="110" x2="90" y2="400" stroke="#334155" stroke-width="1.5"/>
+  <line x1="90" y1="400" x2="830" y2="400" stroke="#334155" stroke-width="1.5"/>
+  <rect x="125.0" y="290.2" width="36.0" height="109.8" fill="#94A3B8" rx="3"/>
+  <rect x="167.0" y="294.0" width="36.0" height="106.0" fill="#64748B" rx="3"/>
+  <text x="143.0" y="284.2" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#475569">0.38</text>
+  <text x="185.0" y="288.0" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="bold" fill="#0F172A">0.37</text>
+  <text x="164.0" y="422" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1E293B">Anchor h0</text>
+  <text x="164.0" y="439" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#64748B">gap -0.01</text>
+  <rect x="273.0" y="288.3" width="36.0" height="111.7" fill="#94A3B8" rx="3"/>
+  <rect x="315.0" y="290.8" width="36.0" height="109.2" fill="#8B5CF6" rx="3"/>
+  <text x="291.0" y="282.3" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#475569">0.39</text>
+  <text x="333.0" y="284.8" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="bold" fill="#0F172A">0.38</text>
+  <text x="312.0" y="422" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1E293B">Linear/MLP</text>
+  <text x="312.0" y="439" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#64748B">gap -0.01</text>
+  <rect x="421.0" y="175.7" width="36.0" height="224.3" fill="#94A3B8" rx="3"/>
+  <rect x="463.0" y="297.4" width="36.0" height="102.6" fill="#EF4444" rx="3"/>
+  <text x="439.0" y="169.7" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#475569">0.77</text>
+  <text x="481.0" y="291.4" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="bold" fill="#0F172A">0.35</text>
+  <text x="460.0" y="422" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1E293B">Naive HL</text>
+  <text x="460.0" y="439" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#64748B">gap +0.31</text>
+  <rect x="569.0" y="135.9" width="36.0" height="264.1" fill="#94A3B8" rx="3"/>
+  <rect x="611.0" y="175.7" width="36.0" height="224.3" fill="#F59E0B" rx="3"/>
+  <text x="587.0" y="129.9" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#475569">0.91</text>
+  <text x="629.0" y="169.7" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="bold" fill="#0F172A">0.77</text>
+  <text x="608.0" y="422" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1E293B">Plain-Loop HL</text>
+  <text x="608.0" y="439" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#64748B">gap +0.06</text>
+  <rect x="717.0" y="142.0" width="36.0" height="258.0" fill="#94A3B8" rx="3"/>
+  <rect x="759.0" y="170.5" width="36.0" height="229.5" fill="#0EA5E9" rx="3"/>
+  <text x="735.0" y="136.0" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#475569">0.89</text>
+  <text x="777.0" y="164.5" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="bold" fill="#0F172A">0.79</text>
+  <text x="756.0" y="422" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1E293B">Loopback-HL</text>
+  <text x="756.0" y="439" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#64748B">gap +0.05</text>
+  <rect x="270" y="458" width="14" height="14" fill="#94A3B8" rx="2"/>
+  <text x="290" y="469" font-family="sans-serif" font-size="12" fill="#334155">Clean Held-Out Score</text>
+  <rect x="460" y="458" width="14" height="14" fill="#0EA5E9" rx="2"/>
+  <text x="480" y="469" font-family="sans-serif" font-size="12" fill="#334155">Perturbed Robustness Score</text>
+</svg>

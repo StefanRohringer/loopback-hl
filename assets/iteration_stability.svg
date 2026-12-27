@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="500" viewBox="0 0 880 500">
+  <title>Iteration Stability: Loopback-HL Geometric Decay vs. Plain-Loop &amp; Naive HL</title>
+  <desc>Mean Perturbed Robustness Score at each synthesis step across tasks and seeds</desc>
+  <rect x="0" y="0" width="880" height="500" fill="#FAFBFD"/>
+  <rect x="12" y="12" width="856" height="476" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="440" y="44" text-anchor="middle" font-family="sans-serif" font-size="18" font-weight="bold" fill="#0F172A">Iteration Stability: Loopback-HL Geometric Decay vs. Plain-Loop &amp; Naive HL</text>
+  <text x="440" y="66" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#475569">Mean Perturbed Robustness Score at each synthesis step across tasks and seeds</text>
+  <line x1="90" y1="400.0" x2="820" y2="400.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="80" y="404.0" text-anchor="end" font-family="sans-serif" font-size="11" fill="#475569">0.0</text>
+  <line x1="90" y1="342.0" x2="820" y2="342.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="80" y="346.0" text-anchor="end" font-family="sans-serif" font-size="11" fill="#475569">0.2</text>
+  <line x1="90" y1="284.0" x2="820" y2="284.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="80" y="288.0" text-anchor="end" font-family="sans-serif" font-size="11" fill="#475569">0.4</text>
+  <line x1="90" y1="226.0" x2="820" y2="226.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="80" y="230.0" text-anchor="end" font-family="sans-serif" font-size="11" fill="#475569">0.6</text>
+  <line x1="90" y1="168.0" x2="820" y2="168.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="80" y="172.0" text-anchor="end" font-family="sans-serif" font-size="11" fill="#475569">0.8</text>
+  <line x1="90" y1="110.0" x2="820" y2="110.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="80" y="114.0" text-anchor="end" font-family="sans-serif" font-size="11" fill="#475569">1.0</text>
+  <line x1="90" y1="110" x2="90" y2="400" stroke="#334155" stroke-width="1.5"/>
+  <line x1="90" y1="400" x2="820" y2="400" stroke="#334155" stroke-width="1.5"/>
+  <text x="90.0" y="422" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">Step 0</text>
+  <text x="236.0" y="422" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">Step 1</text>
+  <text x="382.0" y="422" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">Step 2</text>
+  <text x="528.0" y="422" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">Step 3</text>
+  <text x="674.0" y="422" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">Step 4</text>
+  <text x="820.0" y="422" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#334155">Step 5</text>
+  <polyline fill="none" stroke="#64748B" stroke-width="2.2" points="90.0,294.0 236.0,294.0 382.0,294.0 528.0,294.0 674.0,294.0 820.0,294.0"/>
+  <circle cx="90.0" cy="294.0" r="4.0" fill="#64748B"/>
+  <circle cx="236.0" cy="294.0" r="4.0" fill="#64748B"/>
+  <circle cx="382.0" cy="294.0" r="4.0" fill="#64748B"/>
+  <circle cx="528.0" cy="294.0" r="4.0" fill="#64748B"/>
+  <circle cx="674.0" cy="294.0" r="4.0" fill="#64748B"/>
+  <circle cx="820.0" cy="294.0" r="4.0" fill="#64748B"/>
+  <polyline fill="none" stroke="#8B5CF6" stroke-width="2.2" points="90.0,294.0 236.0,293.5 382.0,293.5 528.0,293.5 674.0,291.5 820.0,290.8"/>
+  <circle cx="90.0" cy="294.0" r="4.0" fill="#8B5CF6"/>
+  <circle cx="236.0" cy="293.5" r="4.0" fill="#8B5CF6"/>
+  <circle cx="382.0" cy="293.5" r="4.0" fill="#8B5CF6"/>
+  <circle cx="528.0" cy="293.5" r="4.0" fill="#8B5CF6"/>
+  <circle cx="674.0" cy="291.5" r="4.0" fill="#8B5CF6"/>
+  <circle cx="820.0" cy="290.8" r="4.0" fill="#8B5CF6"/>
+  <polyline fill="none" stroke="#EF4444" stroke-width="2.2" points="90.0,294.0 236.0,215.1 382.0,242.2 528.0,254.9 674.0,297.4 820.0,297.4"/>
+  <circle cx="90.0" cy="294.0" r="4.0" fill="#EF4444"/>
+  <circle cx="236.0" cy="215.1" r="4.0" fill="#EF4444"/>
+  <circle cx="382.0" cy="242.2" r="4.0" fill="#EF4444"/>
+  <circle cx="528.0" cy="254.9" r="4.0" fill="#EF4444"/>
+  <circle cx="674.0" cy="297.4" r="4.0" fill="#EF4444"/>
+  <circle cx="820.0" cy="297.4" r="4.0" fill="#EF4444"/>
+  <polyline fill="none" stroke="#F59E0B" stroke-width="2.2" points="90.0,294.0 236.0,182.7 382.0,203.4 528.0,190.9 674.0,175.0 820.0,175.7"/>
+  <circle cx="90.0" cy="294.0" r="4.0" fill="#F59E0B"/>
+  <circle cx="236.0" cy="182.7" r="4.0" fill="#F59E0B"/>
+  <circle cx="382.0" cy="203.4" r="4.0" fill="#F59E0B"/>
+  <circle cx="528.0" cy="190.9" r="4.0" fill="#F59E0B"/>
+  <circle cx="674.0" cy="175.0" r="4.0" fill="#F59E0B"/>
+  <circle cx="820.0" cy="175.7" r="4.0" fill="#F59E0B"/>
+  <polyline fill="none" stroke="#0EA5E9" stroke-width="3.2" points="90.0,294.0 236.0,192.3 382.0,184.6 528.0,174.1 674.0,171.8 820.0,170.5"/>
+  <circle cx="90.0" cy="294.0" r="4.0" fill="#0EA5E9"/>
+  <circle cx="236.0" cy="192.3" r="4.0" fill="#0EA5E9"/>
+  <circle cx="382.0" cy="184.6" r="4.0" fill="#0EA5E9"/>
+  <circle cx="528.0" cy="174.1" r="4.0" fill="#0EA5E9"/>
+  <circle cx="674.0" cy="171.8" r="4.0" fill="#0EA5E9"/>
+  <circle cx="820.0" cy="170.5" r="4.0" fill="#0EA5E9"/>
+  <rect x="65" y="454" width="14" height="14" fill="#64748B" rx="2"/>
+  <text x="84" y="465" font-family="sans-serif" font-size="11" fill="#1E293B">Anchor h0</text>
+  <rect x="225" y="454" width="14" height="14" fill="#8B5CF6" rx="2"/>
+  <text x="244" y="465" font-family="sans-serif" font-size="11" fill="#1E293B">Linear/MLP</text>
+  <rect x="385" y="454" width="14" height="14" fill="#EF4444" rx="2"/>
+  <text x="404" y="465" font-family="sans-serif" font-size="11" fill="#1E293B">Naive HL</text>
+  <rect x="545" y="454" width="14" height="14" fill="#F59E0B" rx="2"/>
+  <text x="564" y="465" font-family="sans-serif" font-size="11" fill="#1E293B">Plain-Loop HL (lambda=1.0)</text>
+  <rect x="740" y="454" width="14" height="14" fill="#0EA5E9" rx="2"/>
+  <text x="759" y="465" font-family="sans-serif" font-size="11" fill="#1E293B">Loopback-HL (lambda=0.75)</text>
+</svg>

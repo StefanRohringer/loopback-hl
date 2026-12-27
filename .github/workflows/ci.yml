@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint, Typecheck, Security & Test (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install development verification tools
+        run: python -m pip install --upgrade pip ruff mypy pytest
+
+      - name: Run Ruff lint checks
+        run: ruff check .
+
+      - name: Run strict Mypy static type checks
+        run: mypy --strict loopback_hl
+
+      - name: Verify 6-layer POLA sandbox security on runner
+        run: python -m loopback_hl verify-security --json
+
+      - name: Run pytest unit, security, compiler, and benchmark suite
+        run: pytest -q

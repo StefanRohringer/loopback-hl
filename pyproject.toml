@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "loopback-hl"
 version = "0.1.0"
 description = "Loopback residual decay, Heuristic Learning, and CAIS role-separated harnesses to compile agent loops into verified, zero-token Python code."
-readme = { text = "Stop patching heuristics blindly. loopback-hl combines Loopback residual decay, Heuristic Learning, and CAIS role-separated harnesses to compile brittle agent loops into verified, zero-token code that survives noise & shift.", content-type = "text/markdown" }
+readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [
@@ -57,7 +57,7 @@ packages = ["loopback_hl"]
 minversion = "8.0"
 pythonpath = ["."]
 testpaths = ["tests"]
-addopts = ["-ra", "--strict-markers", "--strict-config"]
+addopts = ["-ra", "--strict-markers"]
 xfail_strict = true
 
 [tool.mypy]
@@ -67,10 +67,6 @@ warn_unreachable = true
 warn_unused_configs = true
 pretty = true
 packages = ["loopback_hl"]
-
-[[tool.mypy.overrides]]
-module = ["pytest"]
-ignore_missing_imports = true
 
 [tool.ruff]
 target-version = "py310"

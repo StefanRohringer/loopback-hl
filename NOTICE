@@ -1,0 +1,79 @@
+loopback-hl
+Copyright (c) 2026 Stefan Rohringer
+Licensed under the MIT License (see LICENSE).
+
+================================================================================
+1. Academic Research Attributions (CC BY 4.0 & MIT)
+================================================================================
+
+This project is an original, clean-room Python standard-library software package
+inspired by and synthesizing mathematical and architectural concepts from the
+following works:
+
+A. Loopback Depth-Memory & Geometric Residual Decay
+   - Yanchen Ouyang, Yuxuan Wang, Yizhou Liu, Zhejian Lai, Yijun Wang, et al.
+     "Loopback Transformer: Depth-Memory with Pure Deltas and Geometric Decay."
+     arXiv:2611.07226v1 (2026). URL: https://arxiv.org/abs/2611.07226
+   - Preprint text licensed under Creative Commons Attribution 4.0 International
+     (CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/).
+   - Companion reference repository `yancyou/Loopback`
+     (https://github.com/yancyou/Loopback) is licensed under the MIT License.
+   - Adaptation note: `loopback-hl` adapts the anchor retention ($h_0$), pure
+     residual delta accumulation ($\delta_i$), geometric decay schedule
+     ($c^0_{s,i} = \lambda^{\lfloor(s+1)/K\rfloor - \lfloor i/K\rfloor}$), and
+     bounded content-prior softmax reader ($\sum_i c_{s,i} = B_s$) from
+     continuous transformer hidden states to discrete programmatic heuristic
+     synthesis over an immutable SHA-256 hash-chained `DeltaLedger`. No PyTorch
+     or Triton source code from `yancyou/Loopback` is copied or bundled.
+
+B. CAIS Role Separation of Duties & Principle of Least Authority (POLA)
+   - Sébastien Krier. "Comprehensive AI Services and the Separation of Duties."
+     arXiv:2612.04545v2 (2026). URL: https://arxiv.org/abs/2612.04545
+   - Preprint text licensed under Creative Commons Attribution 4.0 International
+     (CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/).
+   - Foundational works also credited:
+     * K. Eric Drexler (2019), "Reframing Superintelligence: Comprehensive AI
+       Services as General Intelligence," Technical Report #2019-1, Future of
+       Humanity Institute, University of Oxford.
+     * Mark S. Miller and K. Eric Drexler (1988), "Markets and Computation:
+       Agoric Open Systems," in *The Ecology of Computation*, North-Holland.
+     * Mark S. Miller, Ka-Ping Yee, and Jonathan Shapiro (2005), "Capability
+       Myths Demolished," Technical Report SRL2003-02, Systems Research Lab,
+       Johns Hopkins University.
+   - Adaptation note: `loopback-hl` implements an original three-role harness
+     (`BuilderProtocol` / `BuilderView`, `POLAGate`, `PerturbationAuditor`)
+     inspired by these capability-security and separation-of-duties principles.
+
+C. Heuristic Learning (Programmatic Policy Synthesis Motivation)
+   - Jiayi Weng (2026), "Beating Neural Nets with Code," blog article at
+     https://trinkle23897.github.io/beating-neural-nets/ and companion essay
+     "Learning Beyond Gradients" (https://trinkle23897.github.io/learning-beyond-gradients/).
+   - Clean-room notice: Because Jiayi Weng's public blog and demonstration
+     repositories do not carry an explicit OSI/SPDX open-source license, zero
+     lines of code, prompts, or environment assets were copied or derived from
+     those repositories. All tasks, dynamics, sandboxes, and compilers in
+     `loopback-hl` are 100% original clean-room implementations.
+
+================================================================================
+2. CC BY 4.0 No-Endorsement Statement & arXiv Terms of Use Compliance
+================================================================================
+
+In accordance with Section 3(a)(1) of Creative Commons Attribution 4.0
+International (CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/),
+nothing in this repository implies that any cited author, institution, or
+licensor endorses `loopback-hl` or its author's use of their published research
+concepts (explicit no-endorsement notice).
+
+Thank you to arXiv for use of its open-access interoperability infrastructure.
+No arXiv PDF manuscripts, HTML mirrors, or LaTeX source tarballs are bundled or
+redistributed inside this repository.
+
+================================================================================
+3. Trademark & Non-Affiliation Disclaimer
+================================================================================
+
+`loopback-hl` (Python import package `loopback_hl`) is an independent open-source
+research software library and is NOT affiliated with, sponsored by, or endorsed
+by:
+  - OpenJS Foundation or the `LoopBack`® Node.js / TypeScript API framework, or
+  - Rogue Amoeba Software, Inc. or the `Loopback`® macOS audio-routing software.

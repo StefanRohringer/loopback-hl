@@ -1,0 +1,1559 @@
+{
+  "generator": "loopback-hl",
+  "version": "0.1.0",
+  "num_seeds": 5,
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "steps": 5,
+  "perturbation_classes": [
+    "rounding_quantization",
+    "observation_noise",
+    "sticky_dropped_actions",
+    "seed_shift",
+    "ood_starts"
+  ],
+  "methods": [
+    "anchor",
+    "linear_mlp",
+    "naive_hl",
+    "plain_loop_hl",
+    "loopback_hl"
+  ],
+  "tasks": {
+    "quantized_corridor": {
+      "anchor": {
+        "clean_mean": 0.446397,
+        "clean_std": 0.033898,
+        "robustness_mean": 0.415757,
+        "robustness_std": 0.017611,
+        "perturbed_mean": 0.438559,
+        "perturbed_worst_mean": 0.392955,
+        "brittleness_gap_mean": 0.007838,
+        "brittleness_gap_std": 0.027786,
+        "class_scores_mean": {
+          "rounding_quantization": 0.442411,
+          "observation_noise": 0.439693,
+          "sticky_dropped_actions": 0.40651,
+          "seed_shift": 0.476088,
+          "ood_starts": 0.428093
+        },
+        "per_seed": [
+          {
+            "seed": 0,
+            "clean_score": 0.478053,
+            "robustness_score": 0.405645,
+            "perturbed_mean_score": 0.436071,
+            "perturbed_worst_score": 0.375219,
+            "brittleness_gap": 0.041981,
+            "class_scores": {
+              "rounding_quantization": 0.45179,
+              "observation_noise": 0.443469,
+              "sticky_dropped_actions": 0.375219,
+              "seed_shift": 0.483361,
+              "ood_starts": 0.426518
+            }
+          },
+          {
+            "seed": 1,
+            "clean_score": 0.405723,
+            "robustness_score": 0.423515,
+            "perturbed_mean_score": 0.445574,
+            "perturbed_worst_score": 0.401456,
+            "brittleness_gap": -0.039851,
+            "class_scores": {
+              "rounding_quantization": 0.405064,
+              "observation_noise": 0.450313,
+              "sticky_dropped_actions": 0.401456,
+              "seed_shift": 0.507675,
+              "ood_starts": 0.463363
+            }
+          },
+          {
+            "seed": 2,
+            "clean_score": 0.469886,
+            "robustness_score": 0.442696,
+            "perturbed_mean_score": 0.458858,
+            "perturbed_worst_score": 0.426534,
+            "brittleness_gap": 0.011027,
+            "class_scores": {
+              "rounding_quantization": 0.469886,
+              "observation_noise": 0.467382,
+              "sticky_dropped_actions": 0.469759,
+              "seed_shift": 0.46073,
+              "ood_starts": 0.426534
+            }
+          },
+          {
+            "seed": 3,
+            "clean_score": 0.404287,
+            "robustness_score": 0.39004,
+            "perturbed_mean_score": 0.40462,
+            "perturbed_worst_score": 0.375461,
+            "brittleness_gap": -0.000332,
+            "class_scores": {
+              "rounding_quantization": 0.387937,
+              "observation_noise": 0.375461,
+              "sticky_dropped_actions": 0.379815,
+              "seed_shift": 0.441941,
+              "ood_starts": 0.437944
+            }
+          },
+          {
+            "seed": 4,
+            "clean_score": 0.474037,
+            "robustness_score": 0.416888,
+            "perturbed_mean_score": 0.447671,
+            "perturbed_worst_score": 0.386105,
+            "brittleness_gap": 0.026366,
+            "class_scores": {
+              "rounding_quantization": 0.497379,
+              "observation_noise": 0.46184,
+              "sticky_dropped_actions": 0.406299,
+              "seed_shift": 0.486732,
+              "ood_starts": 0.386105
+            }
+          }
+        ]
+      },
+      "linear_mlp": {
+        "clean_mean": 0.446397,
+        "clean_std": 0.033898,
+        "robustness_mean": 0.415757,
+        "robustness_std": 0.017611,
+        "perturbed_mean": 0.438559,
+        "perturbed_worst_mean": 0.392955,
+        "brittleness_gap_mean": 0.007838,
+        "brittleness_gap_std": 0.027786,
+        "class_scores_mean": {
+          "rounding_quantization": 0.442411,
+          "observation_noise": 0.439693,
+          "sticky_dropped_actions": 0.40651,
+          "seed_shift": 0.476088,
+          "ood_starts": 0.428093
+        },
+        "per_seed": [
+          {
+            "seed": 0,
+            "clean_score": 0.478053,
+            "robustness_score": 0.405645,
+            "perturbed_mean_score": 0.436071,
+            "perturbed_worst_score": 0.375219,
+            "brittleness_gap": 0.041981,
+            "class_scores": {
+              "rounding_quantization": 0.45179,
+              "observation_noise": 0.443469,
+              "sticky_dropped_actions": 0.375219,
+              "seed_shift": 0.483361,
+              "ood_starts": 0.426518
+            }
+          },
+          {
+            "seed": 1,
+            "clean_score": 0.405723,
+            "robustness_score": 0.423515,
+            "perturbed_mean_score": 0.445574,
+            "perturbed_worst_score": 0.401456,
+            "brittleness_gap": -0.039851,
+            "class_scores": {
+              "rounding_quantization": 0.405064,
+              "observation_noise": 0.450313,
+              "sticky_dropped_actions": 0.401456,
+              "seed_shift": 0.507675,
+              "ood_starts": 0.463363
+            }
+          },
+          {
+            "seed": 2,
+            "clean_score": 0.469886,
+            "robustness_score": 0.442696,
+            "perturbed_mean_score": 0.458858,
+            "perturbed_worst_score": 0.426534,
+            "brittleness_gap": 0.011027,
+            "class_scores": {
+              "rounding_quantization": 0.469886,
+              "observation_noise": 0.467382,
+              "sticky_dropped_actions": 0.469759,
+              "seed_shift": 0.46073,
+              "ood_starts": 0.426534
+            }
+          },
+          {
+            "seed": 3,
+            "clean_score": 0.404287,
+            "robustness_score": 0.39004,
+            "perturbed_mean_score": 0.40462,
+            "perturbed_worst_score": 0.375461,
+            "brittleness_gap": -0.000332,
+            "class_scores": {
+              "rounding_quantization": 0.387937,
+              "observation_noise": 0.375461,
+              "sticky_dropped_actions": 0.379815,
+              "seed_shift": 0.441941,
+              "ood_starts": 0.437944
+            }
+          },
+          {
+            "seed": 4,
+            "clean_score": 0.474037,
+            "robustness_score": 0.416888,
+            "perturbed_mean_score": 0.447671,
+            "perturbed_worst_score": 0.386105,
+            "brittleness_gap": 0.026366,
+            "class_scores": {
+              "rounding_quantization": 0.497379,
+              "observation_noise": 0.46184,
+              "sticky_dropped_actions": 0.406299,
+              "seed_shift": 0.486732,
+              "ood_starts": 0.386105
+            }
+          }
+        ]
+      },
+      "naive_hl": {
+        "clean_mean": 0.821528,
+        "clean_std": 0.0131,
+        "robustness_mean": 0.425505,
+        "robustness_std": 0.228479,
+        "perturbed_mean": 0.583749,
+        "perturbed_worst_mean": 0.26726,
+        "brittleness_gap_mean": 0.23778,
+        "brittleness_gap_std": 0.146598,
+        "class_scores_mean": {
+          "rounding_quantization": 0.335224,
+          "observation_noise": 0.360533,
+          "sticky_dropped_actions": 0.625049,
+          "seed_shift": 0.822546,
+          "ood_starts": 0.775391
+        },
+        "per_seed": [
+          {
+            "seed": 0,
+            "clean_score": 0.812211,
+            "robustness_score": 0.719065,
+            "perturbed_mean_score": 0.757594,
+            "perturbed_worst_score": 0.680535,
+            "brittleness_gap": 0.054616,
+            "class_scores": {
+              "rounding_quantization": 0.811675,
+              "observation_noise": 0.724869,
+              "sticky_dropped_actions": 0.680535,
+              "seed_shift": 0.821912,
+              "ood_starts": 0.748981
+            }
+          },
+          {
+            "seed": 1,
+            "clean_score": 0.805706,
+            "robustness_score": 0.247217,
+            "perturbed_mean_score": 0.480897,
+            "perturbed_worst_score": 0.013538,
+            "brittleness_gap": 0.324809,
+            "class_scores": {
+              "rounding_quantization": 0.013538,
+              "observation_noise": 0.139265,
+              "sticky_dropped_actions": 0.64223,
+              "seed_shift": 0.8155,
+              "ood_starts": 0.793951
+            }
+          },
+          {
+            "seed": 2,
+            "clean_score": 0.817646,
+            "robustness_score": 0.235846,
+            "perturbed_mean_score": 0.466562,
+            "perturbed_worst_score": 0.005129,
+            "brittleness_gap": 0.351083,
+            "class_scores": {
+              "rounding_quantization": 0.005129,
+              "observation_noise": 0.084304,
+              "sticky_dropped_actions": 0.661896,
+              "seed_shift": 0.817171,
+              "ood_starts": 0.764312
+            }
+          },
+          {
+            "seed": 3,
+            "clean_score": 0.842547,
+            "robustness_score": 0.234319,
+            "perturbed_mean_score": 0.450032,
+            "perturbed_worst_score": 0.018607,
+            "brittleness_gap": 0.392515,
+            "class_scores": {
+              "rounding_quantization": 0.018607,
+              "observation_noise": 0.122592,
+              "sticky_dropped_actions": 0.52209,
+              "seed_shift": 0.811206,
+              "ood_starts": 0.775666
+            }
+          },
+          {
+            "seed": 4,
+            "clean_score": 0.829534,
+            "robustness_score": 0.691075,
+            "perturbed_mean_score": 0.763658,
+            "perturbed_worst_score": 0.618493,
+            "brittleness_gap": 0.065876,
+            "class_scores": {
+              "rounding_quantization": 0.827173,
+              "observation_noise": 0.731637,
+              "sticky_dropped_actions": 0.618493,
+              "seed_shift": 0.84694,
+              "ood_starts": 0.794045
+            }
+          }
+        ]
+      },
+      "plain_loop_hl": {
+        "clean_mean": 0.815359,
+        "clean_std": 0.008974,
+        "robustness_mean": 0.678452,
+        "robustness_std": 0.026719,
+        "perturbed_mean": 0.74365,
+        "perturbed_worst_mean": 0.613254,
+        "brittleness_gap_mean": 0.071709,
+        "brittleness_gap_std": 0.013075,
+        "class_scores_mean": {
+          "rounding_quantization": 0.808974,
+          "observation_noise": 0.712622,
+          "sticky_dropped_actions": 0.613254,
+          "seed_shift": 0.816055,
+          "ood_starts": 0.767346
+        },
+        "per_seed": [
+          {
+            "seed": 0,
+            "clean_score": 0.808612,
+            "robustness_score": 0.70297,
+            "perturbed_mean_score": 0.739324,
+            "perturbed_worst_score": 0.666617,
+            "brittleness_gap": 0.069288,
+            "class_scores": {
+              "rounding_quantization": 0.800325,
+              "observation_noise": 0.689521,
+              "sticky_dropped_actions": 0.666617,
+              "seed_shift": 0.823184,
+              "ood_starts": 0.716972
+            }
+          },
+          {
+            "seed": 1,
+            "clean_score": 0.807092,
+            "robustness_score": 0.684761,
+            "perturbed_mean_score": 0.751407,
+            "perturbed_worst_score": 0.618116,
+            "brittleness_gap": 0.055686,
+            "class_scores": {
+              "rounding_quantization": 0.805395,
+              "observation_noise": 0.717329,
+              "sticky_dropped_actions": 0.618116,
+              "seed_shift": 0.819144,
+              "ood_starts": 0.79705
+            }
+          },
+          {
+            "seed": 2,
+            "clean_score": 0.808483,
+            "robustness_score": 0.673964,
+            "perturbed_mean_score": 0.735891,
+            "perturbed_worst_score": 0.612036,
+            "brittleness_gap": 0.072592,
+            "class_scores": {
+              "rounding_quantization": 0.803939,
+              "observation_noise": 0.698481,
+              "sticky_dropped_actions": 0.612036,
+              "seed_shift": 0.801167,
+              "ood_starts": 0.763832
+            }
+          },
+          {
+            "seed": 3,
+            "clean_score": 0.825324,
+            "robustness_score": 0.629495,
+            "perturbed_mean_score": 0.730049,
+            "perturbed_worst_score": 0.528941,
+            "brittleness_gap": 0.095275,
+            "class_scores": {
+              "rounding_quantization": 0.82306,
+              "observation_noise": 0.723604,
+              "sticky_dropped_actions": 0.528941,
+              "seed_shift": 0.809538,
+              "ood_starts": 0.765104
+            }
+          },
+          {
+            "seed": 4,
+            "clean_score": 0.827285,
+            "robustness_score": 0.70107,
+            "perturbed_mean_score": 0.761581,
+            "perturbed_worst_score": 0.64056,
+            "brittleness_gap": 0.065703,
+            "class_scores": {
+              "rounding_quantization": 0.812153,
+              "observation_noise": 0.734176,
+              "sticky_dropped_actions": 0.64056,
+              "seed_shift": 0.827243,
+              "ood_starts": 0.793774
+            }
+          }
+        ]
+      },
+      "loopback_hl": {
+        "clean_mean": 0.785609,
+        "clean_std": 0.031904,
+        "robustness_mean": 0.698908,
+        "robustness_std": 0.026973,
+        "perturbed_mean": 0.741737,
+        "perturbed_worst_mean": 0.656078,
+        "brittleness_gap_mean": 0.043871,
+        "brittleness_gap_std": 0.024457,
+        "class_scores_mean": {
+          "rounding_quantization": 0.788284,
+          "observation_noise": 0.732761,
+          "sticky_dropped_actions": 0.658969,
+          "seed_shift": 0.791942,
+          "ood_starts": 0.736731
+        },
+        "per_seed": [
+          {
+            "seed": 0,
+            "clean_score": 0.76386,
+            "robustness_score": 0.701253,
+            "perturbed_mean_score": 0.728324,
+            "perturbed_worst_score": 0.674182,
+            "brittleness_gap": 0.035536,
+            "class_scores": {
+              "rounding_quantization": 0.76469,
+              "observation_noise": 0.731437,
+              "sticky_dropped_actions": 0.674182,
+              "seed_shift": 0.777729,
+              "ood_starts": 0.69358
+            }
+          },
+          {
+            "seed": 1,
+            "clean_score": 0.794679,
+            "robustness_score": 0.740177,
+            "perturbed_mean_score": 0.758743,
+            "perturbed_worst_score": 0.721611,
+            "brittleness_gap": 0.035936,
+            "class_scores": {
+              "rounding_quantization": 0.786292,
+              "observation_noise": 0.721611,
+              "sticky_dropped_actions": 0.736065,
+              "seed_shift": 0.800946,
+              "ood_starts": 0.748798
+            }
+          },
+          {
+            "seed": 2,
+            "clean_score": 0.735268,
+            "robustness_score": 0.707637,
+            "perturbed_mean_score": 0.726523,
+            "perturbed_worst_score": 0.68875,
+            "brittleness_gap": 0.008745,
+            "class_scores": {
+              "rounding_quantization": 0.755676,
+              "observation_noise": 0.720346,
+              "sticky_dropped_actions": 0.68875,
+              "seed_shift": 0.758345,
+              "ood_starts": 0.7095
+            }
+          },
+          {
+            "seed": 3,
+            "clean_score": 0.819796,
+            "robustness_score": 0.657195,
+            "perturbed_mean_score": 0.737906,
+            "perturbed_worst_score": 0.576484,
+            "brittleness_gap": 0.08189,
+            "class_scores": {
+              "rounding_quantization": 0.822451,
+              "observation_noise": 0.749546,
+              "sticky_dropped_actions": 0.576484,
+              "seed_shift": 0.796765,
+              "ood_starts": 0.744283
+            }
+          },
+          {
+            "seed": 4,
+            "clean_score": 0.814441,
+            "robustness_score": 0.688278,
+            "perturbed_mean_score": 0.757191,
+            "perturbed_worst_score": 0.619364,
+            "brittleness_gap": 0.057249,
+            "class_scores": {
+              "rounding_quantization": 0.812309,
+              "observation_noise": 0.740863,
+              "sticky_dropped_actions": 0.619364,
+              "seed_shift": 0.825928,
+              "ood_starts": 0.787493
+            }
+          }
+        ]
+      }
+    },
+    "sticky_navigation": {
+      "anchor": {
+        "clean_mean": 0.25323,
+        "clean_std": 0.000978,
+        "robustness_mean": 0.238167,
+        "robustness_std": 0.001659,
+        "perturbed_mean": 0.260456,
+        "perturbed_worst_mean": 0.215878,
+        "brittleness_gap_mean": -0.007226,
+        "brittleness_gap_std": 0.001509,
+        "class_scores_mean": {
+          "rounding_quantization": 0.215878,
+          "observation_noise": 0.251525,
+          "sticky_dropped_actions": 0.283643,
+          "seed_shift": 0.251188,
+          "ood_starts": 0.300044
+        },
+        "per_seed": [
+          {
+            "seed": 0,
+            "clean_score": 0.253583,
+            "robustness_score": 0.239875,
+            "perturbed_mean_score": 0.263292,
+            "perturbed_worst_score": 0.216458,
+            "brittleness_gap": -0.009709,
+            "class_scores": {
+              "rounding_quantization": 0.216458,
+              "observation_noise": 0.274409,
+              "sticky_dropped_actions": 0.274154,
+              "seed_shift": 0.250663,
+              "ood_starts": 0.300779
+            }
+          },
+          {
+            "seed": 1,
+            "clean_score": 0.254066,
+            "robustness_score": 0.238991,
+            "perturbed_mean_score": 0.261066,
+            "perturbed_worst_score": 0.216917,
+            "brittleness_gap": -0.007,
+            "class_scores": {
+              "rounding_quantization": 0.216917,
+              "observation_noise": 0.25815,
+              "sticky_dropped_actions": 0.27574,
+              "seed_shift": 0.252619,
+              "ood_starts": 0.301902
+            }
+          },
+          {
+            "seed": 2,
+            "clean_score": 0.254334,
+            "robustness_score": 0.239452,
+            "perturbed_mean_score": 0.261481,
+            "perturbed_worst_score": 0.217422,
+            "brittleness_gap": -0.007147,
+            "class_scores": {
+              "rounding_quantization": 0.217422,
+              "observation_noise": 0.257617,
+              "sticky_dropped_actions": 0.277747,
+              "seed_shift": 0.253231,
+              "ood_starts": 0.30139
+            }
+          },
+          {
+            "seed": 3,
+            "clean_score": 0.252316,
+            "robustness_score": 0.237041,
+            "perturbed_mean_score": 0.257271,
+            "perturbed_worst_score": 0.21681,
+            "brittleness_gap": -0.004955,
+            "class_scores": {
+              "rounding_quantization": 0.21681,
+              "observation_noise": 0.223754,
+              "sticky_dropped_actions": 0.297412,
+              "seed_shift": 0.249518,
+              "ood_starts": 0.298864
+            }
+          },
+          {
+            "seed": 4,
+            "clean_score": 0.25185,
+            "robustness_score": 0.235475,
+            "perturbed_mean_score": 0.259167,
+            "perturbed_worst_score": 0.211783,
+            "brittleness_gap": -0.007317,
+            "class_scores": {
+              "rounding_quantization": 0.211783,
+              "observation_noise": 0.243696,
+              "sticky_dropped_actions": 0.293163,
+              "seed_shift": 0.24991,
+              "ood_starts": 0.297285
+            }
+          }
+        ]
+      },
+      "linear_mlp": {
+        "clean_mean": 0.272784,
+        "clean_std": 0.019154,
+        "robustness_mean": 0.27168,
+        "robustness_std": 0.025999,
+        "perturbed_mean": 0.285415,
+        "perturbed_worst_mean": 0.257944,
+        "brittleness_gap_mean": -0.012631,
+        "brittleness_gap_std": 0.010463,
+        "class_scores_mean": {
+          "rounding_quantization": 0.273135,
+          "observation_noise": 0.283648,
+          "sticky_dropped_actions": 0.28314,
+          "seed_shift": 0.26557,
+          "ood_starts": 0.321583
+        },
+        "per_seed": [
+          {
+            "seed": 0,
+            "clean_score": 0.279397,
+            "robustness_score": 0.266687,
+            "perturbed_mean_score": 0.275746,
+            "perturbed_worst_score": 0.257628,
+            "brittleness_gap": 0.003651,
+            "class_scores": {
+              "rounding_quantization": 0.28464,
+              "observation_noise": 0.265038,
+              "sticky_dropped_actions": 0.292085,
+              "seed_shift": 0.257628,
+              "ood_starts": 0.279339
+            }
+          },
+          {
+            "seed": 1,
+            "clean_score": 0.305255,
+            "robustness_score": 0.315454,
+            "perturbed_mean_score": 0.333142,
+            "perturbed_worst_score": 0.297767,
+            "brittleness_gap": -0.027887,
+            "class_scores": {
+              "rounding_quantization": 0.32673,
+              "observation_noise": 0.345426,
+              "sticky_dropped_actions": 0.299995,
+              "seed_shift": 0.297767,
+              "ood_starts": 0.395791
+            }
+          },
+          {
+            "seed": 2,
+            "clean_score": 0.271876,
+            "robustness_score": 0.278282,
+            "perturbed_mean_score": 0.28691,
+            "perturbed_worst_score": 0.269654,
+            "brittleness_gap": -0.015034,
+            "class_scores": {
+              "rounding_quantization": 0.285257,
+              "observation_noise": 0.298469,
+              "sticky_dropped_actions": 0.272613,
+              "seed_shift": 0.269654,
+              "ood_starts": 0.30856
+            }
+          },
+          {
+            "seed": 3,
+            "clean_score": 0.255543,
+            "robustness_score": 0.2625,
+            "perturbed_mean_score": 0.27211,
+            "perturbed_worst_score": 0.252889,
+            "brittleness_gap": -0.016567,
+            "class_scores": {
+              "rounding_quantization": 0.257266,
+              "observation_noise": 0.26561,
+              "sticky_dropped_actions": 0.257844,
+              "seed_shift": 0.252889,
+              "ood_starts": 0.326941
+            }
+          },
+          {
+            "seed": 4,
+            "clean_score": 0.25185,
+            "robustness_score": 0.235475,
+            "perturbed_mean_score": 0.259167,
+            "perturbed_worst_score": 0.211783,
+            "brittleness_gap": -0.007317,
+            "class_scores": {
+              "rounding_quantization": 0.211783,
+              "observation_noise": 0.243696,
+              "sticky_dropped_actions": 0.293163,
+              "seed_shift": 0.24991,
+              "ood_starts": 0.297285
+            }
+          }
+        ]
+      },
+      "naive_hl": {
+        "clean_mean": 0.520948,
+        "clean_std": 0.000162,
+        "robustness_mean": 0.489229,
+        "robustness_std": 0.004674,
+        "perturbed_mean": 0.499129,
+        "perturbed_worst_mean": 0.47933,
+        "brittleness_gap_mean": 0.02182,
+        "brittleness_gap_std": 0.003601,
+        "class_scores_mean": {
+          "rounding_quantization": 0.518854,
+          "observation_noise": 0.489037,
+          "sticky_dropped_actions": 0.482551,
+          "seed_shift": 0.520433,
+          "ood_starts": 0.484768
+        },
+        "per_seed": [
+          {
+            "seed": 0,
+            "clean_score": 0.520974,
+            "robustness_score": 0.485746,
+            "perturbed_mean_score": 0.496211,
+            "perturbed_worst_score": 0.475281,
+            "brittleness_gap": 0.024763,
+            "class_scores": {
+              "rounding_quantization": 0.519036,
+              "observation_noise": 0.475281,
+              "sticky_dropped_actions": 0.48119,
+              "seed_shift": 0.520324,
+              "ood_starts": 0.485225
+            }
+          },
+          {
+            "seed": 1,
+            "clean_score": 0.52102,
+            "robustness_score": 0.495115,
+            "perturbed_mean_score": 0.504296,
+            "perturbed_worst_score": 0.485933,
+            "brittleness_gap": 0.016724,
+            "class_scores": {
+              "rounding_quantization": 0.519558,
+              "observation_noise": 0.506983,
+              "sticky_dropped_actions": 0.488319,
+              "seed_shift": 0.520687,
+              "ood_starts": 0.485933
+            }
+          },
+          {
+            "seed": 2,
+            "clean_score": 0.5212,
+            "robustness_score": 0.493536,
+            "perturbed_mean_score": 0.502758,
+            "perturbed_worst_score": 0.484313,
+            "brittleness_gap": 0.018442,
+            "class_scores": {
+              "rounding_quantization": 0.521159,
+              "observation_noise": 0.498409,
+              "sticky_dropped_actions": 0.489015,
+              "seed_shift": 0.520894,
+              "ood_starts": 0.484313
+            }
+          },
+          {
+            "seed": 3,
+            "clean_score": 0.520759,
+            "robustness_score": 0.489148,
+            "perturbed_mean_score": 0.497501,
+            "perturbed_worst_score": 0.480795,
+            "brittleness_gap": 0.023258,
+            "class_scores": {
+              "rounding_quantization": 0.517844,
+              "observation_noise": 0.480795,
+              "sticky_dropped_actions": 0.483902,
+              "seed_shift": 0.519993,
+              "ood_starts": 0.484973
+            }
+          },
+          {
+            "seed": 4,
+            "clean_score": 0.520787,
+            "robustness_score": 0.482602,
+            "perturbed_mean_score": 0.494876,
+            "perturbed_worst_score": 0.470328,
+            "brittleness_gap": 0.025911,
+            "class_scores": {
+              "rounding_quantization": 0.516673,
+              "observation_noise": 0.483717,
+              "sticky_dropped_actions": 0.470328,
+              "seed_shift": 0.520266,
+              "ood_starts": 0.483396
+            }
+          }
+        ]
+      },
+      "plain_loop_hl": {
+        "clean_mean": 0.937587,
+        "clean_std": 9.9e-05,
+        "robustness_mean": 0.737076,
+        "robustness_std": 0.02577,
+        "perturbed_mean": 0.850694,
+        "perturbed_worst_mean": 0.623459,
+        "brittleness_gap_mean": 0.086894,
+        "brittleness_gap_std": 0.007833,
+        "class_scores_mean": {
+          "rounding_quantization": 0.84263,
+          "observation_noise": 0.623459,
+          "sticky_dropped_actions": 0.932729,
+          "seed_shift": 0.937603,
+          "ood_starts": 0.917046
+        },
+        "per_seed": [
+          {
+            "seed": 0,
+            "clean_score": 0.93764,
+            "robustness_score": 0.724662,
+            "perturbed_mean_score": 0.848776,
+            "perturbed_worst_score": 0.600547,
+            "brittleness_gap": 0.088864,
+            "class_scores": {
+              "rounding_quantization": 0.848236,
+              "observation_noise": 0.600547,
+              "sticky_dropped_actions": 0.940363,
+              "seed_shift": 0.93759,
+              "ood_starts": 0.917146
+            }
+          },
+          {
+            "seed": 1,
+            "clean_score": 0.93772,
+            "robustness_score": 0.710944,
+            "perturbed_mean_score": 0.839361,
+            "perturbed_worst_score": 0.582528,
+            "brittleness_gap": 0.098359,
+            "class_scores": {
+              "rounding_quantization": 0.832038,
+              "observation_noise": 0.582528,
+              "sticky_dropped_actions": 0.927254,
+              "seed_shift": 0.937687,
+              "ood_starts": 0.917296
+            }
+          },
+          {
+            "seed": 2,
+            "clean_score": 0.937582,
+            "robustness_score": 0.732552,
+            "perturbed_mean_score": 0.852042,
+            "perturbed_worst_score": 0.613061,
+            "brittleness_gap": 0.08554,
+            "class_scores": {
+              "rounding_quantization": 0.854097,
+              "observation_noise": 0.613061,
+              "sticky_dropped_actions": 0.938338,
+              "seed_shift": 0.937682,
+              "ood_starts": 0.917029
+            }
+          },
+          {
+            "seed": 3,
+            "clean_score": 0.937578,
+            "robustness_score": 0.730904,
+            "perturbed_mean_score": 0.849775,
+            "perturbed_worst_score": 0.612033,
+            "brittleness_gap": 0.087802,
+            "class_scores": {
+              "rounding_quantization": 0.851841,
+              "observation_noise": 0.612033,
+              "sticky_dropped_actions": 0.930351,
+              "seed_shift": 0.93762,
+              "ood_starts": 0.917033
+            }
+          },
+          {
+            "seed": 4,
+            "clean_score": 0.937417,
+            "robustness_score": 0.78632,
+            "perturbed_mean_score": 0.863514,
+            "perturbed_worst_score": 0.709126,
+            "brittleness_gap": 0.073903,
+            "class_scores": {
+              "rounding_quantization": 0.826939,
+              "observation_noise": 0.709126,
+              "sticky_dropped_actions": 0.927341,
+              "seed_shift": 0.937438,
+              "ood_starts": 0.916726
+            }
+          }
+        ]
+      },
+      "loopback_hl": {
+        "clean_mean": 0.905861,
+        "clean_std": 0.006571,
+        "robustness_mean": 0.748595,
+        "robustness_std": 0.025793,
+        "perturbed_mean": 0.822774,
+        "perturbed_worst_mean": 0.674416,
+        "brittleness_gap_mean": 0.083087,
+        "brittleness_gap_std": 0.007231,
+        "class_scores_mean": {
+          "rounding_quantization": 0.783254,
+          "observation_noise": 0.674416,
+          "sticky_dropped_actions": 0.899236,
+          "seed_shift": 0.905853,
+          "ood_starts": 0.851112
+        },
+        "per_seed": [
+          {
+            "seed": 0,
+            "clean_score": 0.90846,
+            "robustness_score": 0.725633,
+            "perturbed_mean_score": 0.819969,
+            "perturbed_worst_score": 0.631297,
+            "brittleness_gap": 0.088491,
+            "class_scores": {
+              "rounding_quantization": 0.797586,
+              "observation_noise": 0.631297,
+              "sticky_dropped_actions": 0.907847,
+              "seed_shift": 0.908169,
+              "ood_starts": 0.854947
+            }
+          },
+          {
+            "seed": 1,
+            "clean_score": 0.91208,
+            "robustness_score": 0.737388,
+            "perturbed_mean_score": 0.821282,
+            "perturbed_worst_score": 0.653494,
+            "brittleness_gap": 0.090797,
+            "class_scores": {
+              "rounding_quantization": 0.780291,
+              "observation_noise": 0.653494,
+              "sticky_dropped_actions": 0.898089,
+              "seed_shift": 0.912036,
+              "ood_starts": 0.862502
+            }
+          },
+          {
+            "seed": 2,
+            "clean_score": 0.908111,
+            "robustness_score": 0.740935,
+            "perturbed_mean_score": 0.824766,
+            "perturbed_worst_score": 0.657103,
+            "brittleness_gap": 0.083346,
+            "class_scores": {
+              "rounding_quantization": 0.79883,
+              "observation_noise": 0.657103,
+              "sticky_dropped_actions": 0.904748,
+              "seed_shift": 0.908576,
+              "ood_starts": 0.854571
+            }
+          },
+          {
+            "seed": 3,
+            "clean_score": 0.89311,
+            "robustness_score": 0.740015,
+            "perturbed_mean_score": 0.810256,
+            "perturbed_worst_score": 0.669774,
+            "brittleness_gap": 0.082854,
+            "class_scores": {
+              "rounding_quantization": 0.762112,
+              "observation_noise": 0.669774,
+              "sticky_dropped_actions": 0.896281,
+              "seed_shift": 0.893069,
+              "ood_starts": 0.830045
+            }
+          },
+          {
+            "seed": 4,
+            "clean_score": 0.907544,
+            "robustness_score": 0.799006,
+            "perturbed_mean_score": 0.837598,
+            "perturbed_worst_score": 0.760414,
+            "brittleness_gap": 0.069946,
+            "class_scores": {
+              "rounding_quantization": 0.777451,
+              "observation_noise": 0.760414,
+              "sticky_dropped_actions": 0.889215,
+              "seed_shift": 0.907415,
+              "ood_starts": 0.853494
+            }
+          }
+        ]
+      }
+    },
+    "regime_stabilizer": {
+      "anchor": {
+        "clean_mean": 0.436163,
+        "clean_std": 0.025961,
+        "robustness_mean": 0.442543,
+        "robustness_std": 0.023636,
+        "perturbed_mean": 0.464305,
+        "perturbed_worst_mean": 0.420782,
+        "brittleness_gap_mean": -0.028142,
+        "brittleness_gap_std": 0.020321,
+        "class_scores_mean": {
+          "rounding_quantization": 0.436303,
+          "observation_noise": 0.444863,
+          "sticky_dropped_actions": 0.480602,
+          "seed_shift": 0.494995,
+          "ood_starts": 0.464762
+        },
+        "per_seed": [
+          {
+            "seed": 0,
+            "clean_score": 0.469924,
+            "robustness_score": 0.478416,
+            "perturbed_mean_score": 0.490042,
+            "perturbed_worst_score": 0.466789,
+            "brittleness_gap": -0.020118,
+            "class_scores": {
+              "rounding_quantization": 0.466789,
+              "observation_noise": 0.489816,
+              "sticky_dropped_actions": 0.477825,
+              "seed_shift": 0.502006,
+              "ood_starts": 0.513772
+            }
+          },
+          {
+            "seed": 1,
+            "clean_score": 0.400603,
+            "robustness_score": 0.406088,
+            "perturbed_mean_score": 0.428891,
+            "perturbed_worst_score": 0.383286,
+            "brittleness_gap": -0.028288,
+            "class_scores": {
+              "rounding_quantization": 0.400491,
+              "observation_noise": 0.383286,
+              "sticky_dropped_actions": 0.440595,
+              "seed_shift": 0.475331,
+              "ood_starts": 0.444754
+            }
+          },
+          {
+            "seed": 2,
+            "clean_score": 0.460893,
+            "robustness_score": 0.4328,
+            "perturbed_mean_score": 0.463956,
+            "perturbed_worst_score": 0.401644,
+            "brittleness_gap": -0.003062,
+            "class_scores": {
+              "rounding_quantization": 0.462044,
+              "observation_noise": 0.479818,
+              "sticky_dropped_actions": 0.524061,
+              "seed_shift": 0.401644,
+              "ood_starts": 0.452211
+            }
+          },
+          {
+            "seed": 3,
+            "clean_score": 0.431446,
+            "robustness_score": 0.443883,
+            "perturbed_mean_score": 0.455716,
+            "perturbed_worst_score": 0.43205,
+            "brittleness_gap": -0.02427,
+            "class_scores": {
+              "rounding_quantization": 0.43205,
+              "observation_noise": 0.437217,
+              "sticky_dropped_actions": 0.458731,
+              "seed_shift": 0.496991,
+              "ood_starts": 0.453592
+            }
+          },
+          {
+            "seed": 4,
+            "clean_score": 0.417949,
+            "robustness_score": 0.45153,
+            "perturbed_mean_score": 0.48292,
+            "perturbed_worst_score": 0.420139,
+            "brittleness_gap": -0.06497,
+            "class_scores": {
+              "rounding_quantization": 0.420139,
+              "observation_noise": 0.434176,
+              "sticky_dropped_actions": 0.501798,
+              "seed_shift": 0.599004,
+              "ood_starts": 0.459481
+            }
+          }
+        ]
+      },
+      "linear_mlp": {
+        "clean_mean": 0.436163,
+        "clean_std": 0.025961,
+        "robustness_mean": 0.442543,
+        "robustness_std": 0.023636,
+        "perturbed_mean": 0.464305,
+        "perturbed_worst_mean": 0.420782,
+        "brittleness_gap_mean": -0.028142,
+        "brittleness_gap_std": 0.020321,
+        "class_scores_mean": {
+          "rounding_quantization": 0.436303,
+          "observation_noise": 0.444863,
+          "sticky_dropped_actions": 0.480602,
+          "seed_shift": 0.494995,
+          "ood_starts": 0.464762
+        },
+        "per_seed": [
+          {
+            "seed": 0,
+            "clean_score": 0.469924,
+            "robustness_score": 0.478416,
+            "perturbed_mean_score": 0.490042,
+            "perturbed_worst_score": 0.466789,
+            "brittleness_gap": -0.020118,
+            "class_scores": {
+              "rounding_quantization": 0.466789,
+              "observation_noise": 0.489816,
+              "sticky_dropped_actions": 0.477825,
+              "seed_shift": 0.502006,
+              "ood_starts": 0.513772
+            }
+          },
+          {
+            "seed": 1,
+            "clean_score": 0.400603,
+            "robustness_score": 0.406088,
+            "perturbed_mean_score": 0.428891,
+            "perturbed_worst_score": 0.383286,
+            "brittleness_gap": -0.028288,
+            "class_scores": {
+              "rounding_quantization": 0.400491,
+              "observation_noise": 0.383286,
+              "sticky_dropped_actions": 0.440595,
+              "seed_shift": 0.475331,
+              "ood_starts": 0.444754
+            }
+          },
+          {
+            "seed": 2,
+            "clean_score": 0.460893,
+            "robustness_score": 0.4328,
+            "perturbed_mean_score": 0.463956,
+            "perturbed_worst_score": 0.401644,
+            "brittleness_gap": -0.003062,
+            "class_scores": {
+              "rounding_quantization": 0.462044,
+              "observation_noise": 0.479818,
+              "sticky_dropped_actions": 0.524061,
+              "seed_shift": 0.401644,
+              "ood_starts": 0.452211
+            }
+          },
+          {
+            "seed": 3,
+            "clean_score": 0.431446,
+            "robustness_score": 0.443883,
+            "perturbed_mean_score": 0.455716,
+            "perturbed_worst_score": 0.43205,
+            "brittleness_gap": -0.02427,
+            "class_scores": {
+              "rounding_quantization": 0.43205,
+              "observation_noise": 0.437217,
+              "sticky_dropped_actions": 0.458731,
+              "seed_shift": 0.496991,
+              "ood_starts": 0.453592
+            }
+          },
+          {
+            "seed": 4,
+            "clean_score": 0.417949,
+            "robustness_score": 0.45153,
+            "perturbed_mean_score": 0.48292,
+            "perturbed_worst_score": 0.420139,
+            "brittleness_gap": -0.06497,
+            "class_scores": {
+              "rounding_quantization": 0.420139,
+              "observation_noise": 0.434176,
+              "sticky_dropped_actions": 0.501798,
+              "seed_shift": 0.599004,
+              "ood_starts": 0.459481
+            }
+          }
+        ]
+      },
+      "naive_hl": {
+        "clean_mean": 0.977808,
+        "clean_std": 0.001743,
+        "robustness_mean": 0.147124,
+        "robustness_std": 0.024457,
+        "perturbed_mean": 0.294238,
+        "perturbed_worst_mean": 1.1e-05,
+        "brittleness_gap_mean": 0.68357,
+        "brittleness_gap_std": 0.049122,
+        "class_scores_mean": {
+          "rounding_quantization": 0.005706,
+          "observation_noise": 0.022754,
+          "sticky_dropped_actions": 0.46464,
+          "seed_shift": 0.978078,
+          "ood_starts": 1.1e-05
+        },
+        "per_seed": [
+          {
+            "seed": 0,
+            "clean_score": 0.976474,
+            "robustness_score": 0.149913,
+            "perturbed_mean_score": 0.299826,
+            "perturbed_worst_score": 0.0,
+            "brittleness_gap": 0.676647,
+            "class_scores": {
+              "rounding_quantization": 0.006611,
+              "observation_noise": 0.019461,
+              "sticky_dropped_actions": 0.496029,
+              "seed_shift": 0.977029,
+              "ood_starts": 0.0
+            }
+          },
+          {
+            "seed": 1,
+            "clean_score": 0.975985,
+            "robustness_score": 0.153309,
+            "perturbed_mean_score": 0.30661,
+            "perturbed_worst_score": 9e-06,
+            "brittleness_gap": 0.669375,
+            "class_scores": {
+              "rounding_quantization": 0.006303,
+              "observation_noise": 0.027087,
+              "sticky_dropped_actions": 0.52263,
+              "seed_shift": 0.977019,
+              "ood_starts": 9e-06
+            }
+          },
+          {
+            "seed": 2,
+            "clean_score": 0.977166,
+            "robustness_score": 0.169868,
+            "perturbed_mean_score": 0.339733,
+            "perturbed_worst_score": 3e-06,
+            "brittleness_gap": 0.637433,
+            "class_scores": {
+              "rounding_quantization": 0.000124,
+              "observation_noise": 0.006055,
+              "sticky_dropped_actions": 0.716472,
+              "seed_shift": 0.976013,
+              "ood_starts": 3e-06
+            }
+          },
+          {
+            "seed": 3,
+            "clean_score": 0.978601,
+            "robustness_score": 0.100245,
+            "perturbed_mean_score": 0.200472,
+            "perturbed_worst_score": 1.8e-05,
+            "brittleness_gap": 0.778129,
+            "class_scores": {
+              "rounding_quantization": 0.006986,
+              "observation_noise": 0.000205,
+              "sticky_dropped_actions": 0.017897,
+              "seed_shift": 0.977254,
+              "ood_starts": 1.8e-05
+            }
+          },
+          {
+            "seed": 4,
+            "clean_score": 0.980814,
+            "robustness_score": 0.162285,
+            "perturbed_mean_score": 0.324548,
+            "perturbed_worst_score": 2.3e-05,
+            "brittleness_gap": 0.656266,
+            "class_scores": {
+              "rounding_quantization": 0.008507,
+              "observation_noise": 0.06096,
+              "sticky_dropped_actions": 0.570171,
+              "seed_shift": 0.983077,
+              "ood_starts": 2.3e-05
+            }
+          }
+        ]
+      },
+      "plain_loop_hl": {
+        "clean_mean": 0.979604,
+        "clean_std": 0.002595,
+        "robustness_mean": 0.905142,
+        "robustness_std": 0.060189,
+        "perturbed_mean": 0.947127,
+        "perturbed_worst_mean": 0.863158,
+        "brittleness_gap_mean": 0.032478,
+        "brittleness_gap_std": 0.020044,
+        "class_scores_mean": {
+          "rounding_quantization": 0.979379,
+          "observation_noise": 0.952733,
+          "sticky_dropped_actions": 0.863158,
+          "seed_shift": 0.979364,
+          "ood_starts": 0.961
+        },
+        "per_seed": [
+          {
+            "seed": 0,
+            "clean_score": 0.979194,
+            "robustness_score": 0.928033,
+            "perturbed_mean_score": 0.954473,
+            "perturbed_worst_score": 0.901594,
+            "brittleness_gap": 0.024721,
+            "class_scores": {
+              "rounding_quantization": 0.978875,
+              "observation_noise": 0.953446,
+              "sticky_dropped_actions": 0.901594,
+              "seed_shift": 0.980911,
+              "ood_starts": 0.957539
+            }
+          },
+          {
+            "seed": 1,
+            "clean_score": 0.975519,
+            "robustness_score": 0.945617,
+            "perturbed_mean_score": 0.956939,
+            "perturbed_worst_score": 0.934295,
+            "brittleness_gap": 0.01858,
+            "class_scores": {
+              "rounding_quantization": 0.975124,
+              "observation_noise": 0.943295,
+              "sticky_dropped_actions": 0.934295,
+              "seed_shift": 0.974729,
+              "ood_starts": 0.957252
+            }
+          },
+          {
+            "seed": 2,
+            "clean_score": 0.979884,
+            "robustness_score": 0.959233,
+            "perturbed_mean_score": 0.965482,
+            "perturbed_worst_score": 0.952985,
+            "brittleness_gap": 0.014403,
+            "class_scores": {
+              "rounding_quantization": 0.979543,
+              "observation_noise": 0.953792,
+              "sticky_dropped_actions": 0.952985,
+              "seed_shift": 0.979456,
+              "ood_starts": 0.961633
+            }
+          },
+          {
+            "seed": 3,
+            "clean_score": 0.979734,
+            "robustness_score": 0.791061,
+            "perturbed_mean_score": 0.909509,
+            "perturbed_worst_score": 0.672614,
+            "brittleness_gap": 0.070225,
+            "class_scores": {
+              "rounding_quantization": 0.980005,
+              "observation_noise": 0.954773,
+              "sticky_dropped_actions": 0.672614,
+              "seed_shift": 0.977339,
+              "ood_starts": 0.962815
+            }
+          },
+          {
+            "seed": 4,
+            "clean_score": 0.983691,
+            "robustness_score": 0.901766,
+            "perturbed_mean_score": 0.94923,
+            "perturbed_worst_score": 0.854302,
+            "brittleness_gap": 0.034461,
+            "class_scores": {
+              "rounding_quantization": 0.983348,
+              "observation_noise": 0.958357,
+              "sticky_dropped_actions": 0.854302,
+              "seed_shift": 0.984386,
+              "ood_starts": 0.965759
+            }
+          }
+        ]
+      },
+      "loopback_hl": {
+        "clean_mean": 0.976996,
+        "clean_std": 0.003367,
+        "robustness_mean": 0.926735,
+        "robustness_std": 0.035258,
+        "perturbed_mean": 0.9534,
+        "perturbed_worst_mean": 0.90007,
+        "brittleness_gap_mean": 0.023596,
+        "brittleness_gap_std": 0.011219,
+        "class_scores_mean": {
+          "rounding_quantization": 0.97682,
+          "observation_noise": 0.957152,
+          "sticky_dropped_actions": 0.90007,
+          "seed_shift": 0.97671,
+          "ood_starts": 0.956246
+        },
+        "per_seed": [
+          {
+            "seed": 0,
+            "clean_score": 0.976296,
+            "robustness_score": 0.943318,
+            "perturbed_mean_score": 0.958802,
+            "perturbed_worst_score": 0.927833,
+            "brittleness_gap": 0.017494,
+            "class_scores": {
+              "rounding_quantization": 0.976152,
+              "observation_noise": 0.96082,
+              "sticky_dropped_actions": 0.927833,
+              "seed_shift": 0.978337,
+              "ood_starts": 0.950869
+            }
+          },
+          {
+            "seed": 1,
+            "clean_score": 0.975017,
+            "robustness_score": 0.954785,
+            "perturbed_mean_score": 0.96062,
+            "perturbed_worst_score": 0.94895,
+            "brittleness_gap": 0.014397,
+            "class_scores": {
+              "rounding_quantization": 0.974715,
+              "observation_noise": 0.949583,
+              "sticky_dropped_actions": 0.94895,
+              "seed_shift": 0.974739,
+              "ood_starts": 0.955113
+            }
+          },
+          {
+            "seed": 2,
+            "clean_score": 0.9788,
+            "robustness_score": 0.959593,
+            "perturbed_mean_score": 0.96555,
+            "perturbed_worst_score": 0.953637,
+            "brittleness_gap": 0.013251,
+            "class_scores": {
+              "rounding_quantization": 0.978406,
+              "observation_noise": 0.959069,
+              "sticky_dropped_actions": 0.953637,
+              "seed_shift": 0.97838,
+              "ood_starts": 0.958256
+            }
+          },
+          {
+            "seed": 3,
+            "clean_score": 0.972502,
+            "robustness_score": 0.86484,
+            "perturbed_mean_score": 0.930101,
+            "perturbed_worst_score": 0.799579,
+            "brittleness_gap": 0.0424,
+            "class_scores": {
+              "rounding_quantization": 0.97265,
+              "observation_noise": 0.955522,
+              "sticky_dropped_actions": 0.799579,
+              "seed_shift": 0.969361,
+              "ood_starts": 0.953395
+            }
+          },
+          {
+            "seed": 4,
+            "clean_score": 0.982364,
+            "robustness_score": 0.911139,
+            "perturbed_mean_score": 0.951925,
+            "perturbed_worst_score": 0.870354,
+            "brittleness_gap": 0.03044,
+            "class_scores": {
+              "rounding_quantization": 0.982175,
+              "observation_noise": 0.960765,
+              "sticky_dropped_actions": 0.870354,
+              "seed_shift": 0.982732,
+              "ood_starts": 0.963597
+            }
+          }
+        ]
+      }
+    }
+  },
+  "overall_methods": {
+    "anchor": {
+      "label": "Anchor h0",
+      "clean_mean": 0.378597,
+      "robustness_mean": 0.365489,
+      "perturbed_mean": 0.387773,
+      "brittleness_gap_mean": -0.009177,
+      "class_scores_mean": {
+        "rounding_quantization": 0.364864,
+        "observation_noise": 0.378694,
+        "sticky_dropped_actions": 0.390252,
+        "seed_shift": 0.407424,
+        "ood_starts": 0.397633
+      }
+    },
+    "linear_mlp": {
+      "label": "Linear/MLP",
+      "clean_mean": 0.385115,
+      "robustness_mean": 0.37666,
+      "perturbed_mean": 0.396093,
+      "brittleness_gap_mean": -0.010978,
+      "class_scores_mean": {
+        "rounding_quantization": 0.38395,
+        "observation_noise": 0.389401,
+        "sticky_dropped_actions": 0.390084,
+        "seed_shift": 0.412218,
+        "ood_starts": 0.404813
+      }
+    },
+    "naive_hl": {
+      "label": "Naive HL",
+      "clean_mean": 0.773428,
+      "robustness_mean": 0.353953,
+      "perturbed_mean": 0.459039,
+      "brittleness_gap_mean": 0.31439,
+      "class_scores_mean": {
+        "rounding_quantization": 0.286595,
+        "observation_noise": 0.290775,
+        "sticky_dropped_actions": 0.52408,
+        "seed_shift": 0.773686,
+        "ood_starts": 0.420057
+      }
+    },
+    "plain_loop_hl": {
+      "label": "Plain-Loop HL (lambda=1.0)",
+      "clean_mean": 0.91085,
+      "robustness_mean": 0.773557,
+      "perturbed_mean": 0.847157,
+      "brittleness_gap_mean": 0.063694,
+      "class_scores_mean": {
+        "rounding_quantization": 0.876994,
+        "observation_noise": 0.762938,
+        "sticky_dropped_actions": 0.803047,
+        "seed_shift": 0.911007,
+        "ood_starts": 0.881797
+      }
+    },
+    "loopback_hl": {
+      "label": "Loopback-HL (lambda=0.75)",
+      "clean_mean": 0.889489,
+      "robustness_mean": 0.791413,
+      "perturbed_mean": 0.839304,
+      "brittleness_gap_mean": 0.050185,
+      "class_scores_mean": {
+        "rounding_quantization": 0.849453,
+        "observation_noise": 0.78811,
+        "sticky_dropped_actions": 0.819425,
+        "seed_shift": 0.891502,
+        "ood_starts": 0.84803
+      }
+    }
+  },
+  "iteration_curves": {
+    "anchor": [
+      0.365489,
+      0.365489,
+      0.365489,
+      0.365489,
+      0.365489,
+      0.365489
+    ],
+    "linear_mlp": [
+      0.365489,
+      0.367277,
+      0.367277,
+      0.367277,
+      0.374071,
+      0.37666
+    ],
+    "naive_hl": [
+      0.365489,
+      0.637481,
+      0.543966,
+      0.500241,
+      0.353953,
+      0.353953
+    ],
+    "plain_loop_hl": [
+      0.365489,
+      0.749346,
+      0.67783,
+      0.72113,
+      0.775918,
+      0.773557
+    ],
+    "loopback_hl": [
+      0.365489,
+      0.716053,
+      0.742726,
+      0.77909,
+      0.78686,
+      0.791413
+    ]
+  }
+}

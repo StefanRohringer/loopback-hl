@@ -861,6 +861,14 @@ def test_all_builtin_anchors_and_demo_proposals_pass_strict_pola_ast_rules() -> 
                 compile_trusted_policy(adv.source_code, adv.fn_name)
 
 
+def _brittle_then_robust(props: Sequence[Any]) -> tuple[Any, ...]:
+    """Return demo proposals as ``(brittle, robust_1, robust_2, ...)`` selected by category."""
+    brittle = [p for p in props if p.metadata.get("category") == "brittle"]
+    robust = [p for p in props if p.metadata.get("category") == "robust"]
+    assert len(brittle) == 1
+    return (brittle[0], *robust)
+
+
 # ===========================================================================
 # Test Group 7: Brittle-vs-Robust Separation & Loopback vs Plain-Loop Stability
 # ===========================================================================
@@ -871,6 +879,7 @@ def test_quantized_corridor_rounding_cliff_vs_loopback_robust_deltas() -> None:
     anchor = task.default_anchor()
     anchor_fn = compile_trusted_policy(anchor.source_code, anchor.fn_name)
     props = task.default_candidate_proposals("loopback_demo")
+    props = _brittle_then_robust(props)
 
     anchor_metrics = _evaluate_five_perturbations(task, anchor_fn, obs_noise_std=0.08)
 
@@ -909,6 +918,7 @@ def test_sticky_navigation_open_loop_clock_vs_loopback_closed_loop() -> None:
     anchor = task.default_anchor()
     anchor_fn = compile_trusted_policy(anchor.source_code, anchor.fn_name)
     props = task.default_candidate_proposals("loopback_demo")
+    props = _brittle_then_robust(props)
 
     anchor_metrics = _evaluate_five_perturbations(task, anchor_fn)
 
@@ -947,6 +957,7 @@ def test_regime_stabilizer_loopback_decay_outperforms_plain_loop_gain_blowup() -
     anchor = task.default_anchor()
     anchor_fn = compile_trusted_policy(anchor.source_code, anchor.fn_name)
     props = task.default_candidate_proposals("loopback_demo")
+    props = _brittle_then_robust(props)
 
     # Proposal 0: brittle quantization + in-domain cliff collapses on rounding jitter and OOD.
     brittle_fn = compile_trusted_policy(props[0].source_code, props[0].fn_name)

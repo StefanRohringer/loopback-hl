@@ -1,0 +1,73 @@
+cff-version: "1.2.0"
+message: "If you use loopback-hl in academic or industrial work, please cite this software and the foundational works listed under references."
+title: "loopback-hl: Loopback Residual Decay, Heuristic Learning, and CAIS Role-Separated Harnesses for Verified Zero-Token Policies"
+type: software
+version: "0.1.0"
+date-released: "2026-12-27"
+license: "MIT"
+authors:
+  - family-names: "Rohringer"
+    given-names: "Stefan"
+keywords:
+  - "heuristic-learning"
+  - "loopback-transformer"
+  - "cais"
+  - "pola"
+  - "program-synthesis"
+  - "zero-token-policy"
+references:
+  - type: article
+    title: "Loopback Transformer: Depth-Memory with Pure Deltas and Geometric Decay"
+    authors:
+      - family-names: "Ouyang"
+        given-names: "Yanchen"
+      - family-names: "Wang"
+        given-names: "Yuxuan"
+      - family-names: "Liu"
+        given-names: "Yizhou"
+    year: 2026
+    url: "https://arxiv.org/abs/2611.07226"
+    notes: "arXiv:2611.07226v1 (CC BY 4.0); reference code yancyou/Loopback (MIT)"
+  - type: article
+    title: "Comprehensive AI Services and the Separation of Duties"
+    authors:
+      - family-names: "Krier"
+        given-names: "Sebastien"
+    year: 2026
+    url: "https://arxiv.org/abs/2612.04545"
+    notes: "arXiv:2612.04545v2 (CC BY 4.0)"
+  - type: article
+    title: "Beating Neural Nets with Code"
+    authors:
+      - family-names: "Weng"
+        given-names: "Jiayi"
+    year: 2026
+    url: "https://trinkle23897.github.io/beating-neural-nets/"
+  - type: report
+    title: "Reframing Superintelligence: Comprehensive AI Services as General Intelligence"
+    authors:
+      - family-names: "Drexler"
+        given-names: "K. Eric"
+    year: 2019
+    institution:
+      name: "Future of Humanity Institute, University of Oxford"
+  - type: report
+    title: "Capability Myths Demolished"
+    authors:
+      - family-names: "Miller"
+        given-names: "Mark S."
+      - family-names: "Yee"
+        given-names: "Ka-Ping"
+      - family-names: "Shapiro"
+        given-names: "Jonathan"
+    year: 2005
+    institution:
+      name: "Johns Hopkins University Systems Research Lab"
+  - type: generic
+    title: "Markets and Computation: Agoric Open Systems"
+    authors:
+      - family-names: "Miller"
+        given-names: "Mark S."
+      - family-names: "Drexler"
+        given-names: "K. Eric"
+    year: 1988

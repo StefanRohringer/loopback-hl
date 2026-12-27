@@ -1,0 +1,220 @@
+# loopback-hl
+
+> **Stop patching heuristics blindly.** **`loopback-hl`** combines **Loopback residual decay**, **Heuristic Learning**, and **CAIS role-separated harnesses** to compile brittle agent loops into verified, zero-token Python code that survives sensor noise, sticky actions, and distribution shift.
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-0EA5E9.svg)](LICENSE)
+[![Python: 3.10+](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB.svg)](pyproject.toml)
+[![Runtime Dependencies: 0](https://img.shields.io/badge/Runtime%20Dependencies-0%20(100%25%20Stdlib)-10B981.svg)](pyproject.toml)
+
+---
+
+## Why `loopback-hl`?
+
+Coding agents can synthesize compact programmatic policies that outperform large neural networks on clean training environments — a paradigm Jiayi Weng calls **Heuristic Learning (HL)** ([*Beating Neural Nets with Code*](https://trinkle23897.github.io/beating-neural-nets/)). Yet raw iterative code patching suffers from three acute failure modes:
+
+1. **Quantization & Threshold Cliffs ("The Seaquest Cliff"):** In Weng's Atari experiments, a synthesized Seaquest program scored **615,070** on clean episodes — then collapsed by **569,800** points down to **45,270** when a quantized pixel coordinate shifted across a single integer boundary (**161** vs. **162**). Similarly, an open-loop Montezuma's Revenge script reached **389,348** on deterministic episodes before crashing to **15,973** under **25%** sticky actions.
+2. **Unbounded Patch Drift & Gain Blow-Up:** Naive overwrite loops discard working baseline behavior, while unweighted residual accumulation ($\lambda = 1.0$) lets step-by-step patches compound without bound ($B_s = s + 1 \to \infty$), driving closed-loop feedback gains past stability margins.
+3. **Unseparated Agent Authority:** When the same coding agent writes arbitrary Python, executes it in-process, and inspects the evaluation split, prompt injection or reward hacking can escape the sandbox or overfit private test seeds.
+
+**`loopback-hl`** solves all three in **100% pure Python standard library (`dependencies = []`)**:
+
+- **Loopback Depth-Memory for Code** — adapts anchor retention ($h_0$), pure residual deltas ($\delta_i$), geometric decay ($c^0_{s,i}$), and a content-prior softmax reader ($c_{s,i}$) from the **Loopback Transformer** ([Ouyang et al., `arXiv:2611.07226`](https://arxiv.org/abs/2611.07226)) to programmatic policy synthesis over a SHA-256 hash-chained `DeltaLedger`.
+- **CAIS Three-Role Separation of Duties** — isolates the **Builder** (`BuilderView`), **6-Layer POLA Gate** (`POLAGate`), and **5-Class Perturbation Auditor** (`PerturbationAuditor`) following **Comprehensive AI Services** and the **Principle of Least Authority** ([Krier, `arXiv:2612.04545`](https://arxiv.org/abs/2612.04545); Drexler, 2019; Miller et al., 2005).
+- **Zero-Token Standalone Compiler** — compiles verified ledgers into single-file, stdlib-only `.py` policies with embedded SHA-256 provenance manifests (`PROVENANCE_MANIFEST`) and sub-millisecond inference under `PYTHONPATH="" python3 -I -S -B`.
+
+---
+
+## Mathematical Formulation
+
+Let $h_0 : \mathbb{R}^{d_{\text{obs}}} \to \mathbb{R}^{d_{\text{act}}}$ be an immutable **anchor policy** and let $\delta_0, \delta_1, \dots, \delta_s$ be accepted **pure residual delta programs** recorded in an append-only SHA-256 hash-chained `DeltaLedger`.
+
+### 1. Geometric Prior Decay & Asymptotic Stability Bound
+
+For decay factor $\lambda \in (0, 1]$ and block size $K \ge 1$, the prior recency weight assigned to accepted delta $i \in \{0, \dots, s\}$ at synthesis depth $s$ is:
+
+$$c^0_{s,i} = \lambda^{\lfloor (s+1)/K \rfloor - \lfloor i/K \rfloor}, \qquad B_s = \sum_{i=0}^{s} c^0_{s,i}.$$
+
+Whenever $\lambda < 1$, total residual influence remains strictly bounded at every horizon:
+
+$$B_s < \frac{K\,\lambda}{1 - \lambda} < \infty \quad (\text{e.g., } B_s < 3.0 \text{ for } \lambda = 0.75,\; K = 1),$$
+
+preventing cumulative feedback gain blow-up while recovering unweighted Plain-Loop HL when $\lambda = 1.0$.
+
+### 2. Content-Prior Softmax Reader & Complexity Budget
+
+Each accepted delta stores a bounded probe descriptor $\phi_i \in \mathbb{R}^d$ and McCabe cyclomatic complexity $\kappa(\delta_i)$. Given an active budget-feasible subset $\mathcal{A} \subseteq \{0, \dots, s\}$ (respecting `max_active_deltas` and `max_total_complexity`) and optional context query $q \in \mathbb{R}^d$ with RMS-normalized scores $\tilde{z}_i = \langle \hat{q}, \hat{\phi}_i \rangle / \tau$, the reader modulates the geometric prior while conserving total residual mass $B_s$:
+
+$$\pi_{s,i} = \frac{c^0_{s,i}\,\exp(\tilde{z}_i)}{\sum_{j \in \mathcal{A}} c^0_{s,j}\,\exp(\tilde{z}_j)}, \qquad c_{s,i} = B_s \cdot \pi_{s,i}, \qquad \sum_{i \in \mathcal{A}} c_{s,i} = B_s.$$
+
+At $q = \mathbf{0}$ (and full budget), $c_{s,i} = c^0_{s,i}$ exactly. The composed policy output before contract projection (`continuous` clamping or `discrete_logits` argmax) is:
+
+$$h_s(x) = h_0(x) + \sum_{i \in \mathcal{A}} c_{s,i}\,\delta_i(x).$$
+
+---
+
+## CAIS Three-Role Architecture & 6-Layer POLA Sandbox
+
+```text
+  +--------------------+        DeltaProposal        +-----------------------------------+
+  |  1. Builder Role   | --------------------------> |       2. 6-Layer POLA Gate        |
+  |  (BuilderProtocol) |                             |  L1: Size / AST / McCabe Caps     |
+  |  Sees ONLY public  |   Sanitized Status Diffs    |  L2: AST + Zero-Underscore +      |
+  |  BuilderView (zero | <-------------------------- |      SAFE_CONTAINER_ATTRS         |
+  |  private seeds!)   |                             |  L3: Attenuated Math + AuditHook  |
+  +--------------------+                             |  L4: Isolated python3 -I -S -B    |
+                                                     |  L5: setrlimit + unshare/seccomp  |
+                                                     |  L6: Dual-Run Bitwise Determinism |
+                                                     +-----------------+-----------------+
+                                                                       | Verified Session
+                                                                       v
+  +--------------------+      SHA-256 Hash Chain     +-----------------------------------+
+  |  Zero-Token .py    | <-------------------------- |   3. Perturbation Auditor Role    |
+  |  Policy Compiler   |       DeltaLedger           |  Private Held-Out & Shifted Seeds |
+  |  (stdlib only, -I) |    (Rollback & Pruning)     |  5 Stress Classes: Rounding,      |
+  +--------------------+                             |  Noise, Sticky, Seed Shift, OOD   |
+                                                     +-----------------------------------+
+```
+
+See [SECURITY.md](SECURITY.md) for the full 6-layer POLA threat model, the 12-vector (`V01`–`V12`) CPython escape test matrix (including C-level `str.format` bypass mitigation and PEP 578 `sys.addaudithook` enforcement), and container/hypervisor deployment guidance.
+
+---
+
+## Multi-Seed Benchmark Results (5 Seeds × 3 Tasks × 5 Perturbation Classes)
+
+All results below are reproducibly generated via `python3 -m loopback_hl benchmark --seeds 5 --steps 5` and stored in [benchmarks/results/latest_benchmark.json](benchmarks/results/latest_benchmark.json).
+
+![Clean vs. Perturbed Robustness](assets/clean_vs_perturbed.svg)
+
+### Overall Aggregate Across All Tasks (`seeds = 0..4`, `steps = 5`)
+
+| Method | Clean Held-Out Score | Perturbed Mean Score | Perturbed Robustness Score | Brittleness Gap ($\downarrow$) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Anchor $h_0$** | 0.3786 | 0.3878 | 0.3655 | -0.0092 |
+| **Linear / MLP (Clean-Split)** | 0.3851 | 0.3961 | 0.3767 | -0.0110 |
+| **Naive Overwrite HL** | 0.7734 | 0.4590 | 0.3540 | +0.3144 |
+| **Plain-Loop HL ($\lambda = 1.0$)** | 0.9109 | 0.8472 | 0.7736 | +0.0637 |
+| **Loopback-HL ($\lambda = 0.75$, CAIS)** | **0.8895** | **0.8393** | **0.7914** | **+0.0502** |
+
+### Per-Task Breakdown (`mean ± std` over 5 seeds)
+
+| Task | Anchor $h_0$ Robustness | Linear / MLP Robustness | Naive HL Clean / Robustness (Gap) | Plain-Loop HL ($\lambda=1.0$) Robustness | **Loopback-HL ($\lambda=0.75$) Robustness (Gap)** |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `quantized_corridor` | 0.4158 ± 0.0176 | 0.4158 ± 0.0176 | 0.8215 / 0.4255 (+0.2378) | 0.6785 ± 0.0267 | **0.6989 ± 0.0270** (+0.0439) |
+| `sticky_navigation` | 0.2382 ± 0.0017 | 0.2717 ± 0.0260 | 0.5209 / 0.4892 (+0.0218) | 0.7371 ± 0.0258 | **0.7486 ± 0.0258** (+0.0831) |
+| `regime_stabilizer` | 0.4425 ± 0.0236 | 0.4425 ± 0.0236 | 0.9778 / 0.1471 (+0.6836) | 0.9051 ± 0.0602 | **0.9267 ± 0.0353** (+0.0236) |
+
+![Iteration Stability Across Synthesis Steps](assets/iteration_stability.svg)
+
+![Five-Class Perturbation Breakdown](assets/perturbation_breakdown.svg)
+
+---
+
+## Quickstart
+
+### Installation (Zero Runtime Dependencies)
+
+```bash
+pip install -e .
+python3 -m loopback_hl --version
+# loopback-hl 0.1.0
+```
+
+### 1. Run the Offline CAIS Synthesis Pipeline & Compile a Zero-Token Policy
+
+```bash
+# List built-in deterministic control tasks
+python3 -m loopback_hl list-tasks
+
+# Synthesize, gate, audit, save hash-chained ledger, and compile standalone policy
+python3 -m loopback_hl run \
+  --task quantized_corridor \
+  --steps 4 \
+  --seed 0 \
+  --decay-lambda 0.75 \
+  --ledger-out /tmp/corridor_ledger.json \
+  --compile-out /tmp/corridor_policy.py
+
+# Inspect & audit the SHA-256 hash-chained ledger
+python3 -m loopback_hl inspect --ledger /tmp/corridor_ledger.json
+python3 -m loopback_hl audit --ledger /tmp/corridor_ledger.json --json
+
+# Execute the compiled zero-token policy in fully isolated bare Python (-I -S -B)
+PYTHONPATH="" python3 -I -S -B /tmp/corridor_policy.py --self-test --json
+PYTHONPATH="" python3 -I -S -B /tmp/corridor_policy.py --predict "[161.5, 0.25, -0.05, 0.85, 0.01, 0.2]"
+```
+
+### 2. Verify Host POLA Sandbox Defenses & Plug In an LLM Builder
+
+```bash
+# Actively verify all 6 POLA defense layers on your OS/kernel
+python3 -m loopback_hl verify-security --json
+
+# Run the offline-ready LLM Builder adapter workflow (zero API keys needed)
+python3 examples/with_llm_adapter.py
+```
+
+See [examples/with_llm_adapter.py](examples/with_llm_adapter.py) for connecting any callable or OpenAI-compatible HTTP endpoint (`LOOPBACK_LLM_API_URL` / `LOOPBACK_LLM_API_KEY`) through `BuilderView` without exposing private evaluation seeds.
+
+### 3. Python API Example
+
+```python
+from loopback_hl import CAISHarness, SequenceBuilder, compile_policy, get_task
+
+spec = get_task("sticky_navigation")
+harness = CAISHarness(spec)
+summary = harness.run(
+    SequenceBuilder(spec.default_candidate_proposals("loopback_demo")),
+    steps=4,
+)
+artifact = compile_policy(harness.ledger.anchor, harness.ledger)
+assert harness.ledger.verify_integrity() is True
+print(f"Accepted={summary.accepted_count}, Robustness={summary.final_audit.robustness_score:.4f}")
+```
+
+---
+
+## Citations & Scholarly Attribution
+
+Full license provenance, **CC BY 4.0** attributions, clean-room engineering records, and our 13-registry naming audit are documented in [NOTICE](NOTICE), [CITATION.cff](CITATION.cff), and [docs/compliance_and_naming.md](docs/compliance_and_naming.md).
+
+```bibtex
+@software{rohringer2026loopbackhl,
+  author  = {Rohringer, Stefan},
+  title   = {{loopback-hl}: Loopback Residual Decay, Heuristic Learning, and {CAIS} Role-Separated Harnesses for Verified Zero-Token Policies},
+  year    = {2026},
+  version = {0.1.0},
+  license = {MIT}
+}
+
+@article{ouyang2026loopback,
+  author  = {Ouyang, Yanchen and Wang, Yuxuan and Liu, Yizhou and Lai, Zhejian and Wang, Yijun and others},
+  title   = {Loopback Transformer: Depth-Memory with Pure Deltas and Geometric Decay},
+  journal = {arXiv preprint arXiv:2611.07226},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2611.07226},
+  note    = {CC BY 4.0; companion code yancyou/Loopback (MIT)}
+}
+
+@article{krier2026cais,
+  author  = {Krier, S{\'e}bastien},
+  title   = {Comprehensive {AI} Services and the Separation of Duties},
+  journal = {arXiv preprint arXiv:2612.04545},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2612.04545},
+  note    = {CC BY 4.0}
+}
+
+@misc{weng2026beating,
+  author       = {Weng, Jiayi},
+  title        = {Beating Neural Nets with Code},
+  year         = {2026},
+  howpublished = {\url{https://trinkle23897.github.io/beating-neural-nets/}}
+}
+```
+
+---
+
+## License & Trademark Non-Affiliation Disclaimer
+
+- **Software License:** Released under the [MIT License](LICENSE) (`Copyright (c) 2026 Stefan Rohringer`).
+- **Trademark Non-Affiliation:** `loopback-hl` (Python package `loopback_hl`) is an independent open-source research project and is **not affiliated with**, endorsed by, or sponsored by the **OpenJS Foundation** (`LoopBack`® Node.js API framework) or **Rogue Amoeba Software, Inc.** (`Loopback`® macOS audio-routing software).

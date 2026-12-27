@@ -727,6 +727,22 @@ def _adversarial_proposals(action_dim: int) -> tuple[CandidateProposal, ...]:
     )
 
 
+def _robust_first(
+    demo: tuple[CandidateProposal, ...],
+) -> tuple[CandidateProposal, ...]:
+    """Order demo proposals as ``[robust_1, brittle, robust_2, ...]``.
+
+    The first proposal is a robust delta that the harness should accept, so the
+    offline demo starts with real progress. The brittle proposal comes second,
+    which lets the demo show the perturbation auditor rejecting it.
+    """
+    brittle = tuple(p for p in demo if p.metadata.get("category") == "brittle")
+    robust = tuple(p for p in demo if p.metadata.get("category") != "brittle")
+    if not robust:
+        return demo
+    return robust[:1] + brittle + robust[1:]
+
+
 # ---------------------------------------------------------------------------
 # Task 1: quantized_corridor
 # ---------------------------------------------------------------------------
@@ -842,7 +858,7 @@ def _eval_quantized_corridor_batch(
 
 
 def _quantized_corridor_proposals(mode: CandidateMode) -> tuple[CandidateProposal, ...]:
-    demo = (
+    demo: tuple[CandidateProposal, ...] = (
         CandidateProposal(
             source_code=(
                 "def delta(obs):\n"
@@ -918,6 +934,7 @@ def _quantized_corridor_proposals(mode: CandidateMode) -> tuple[CandidateProposa
             },
         ),
     )
+    demo = _robust_first(demo)
     if mode == "mixed_adversarial":
         return demo + _adversarial_proposals(_QUANTIZED_CORRIDOR_CONTRACT.action_dim)
     return demo
@@ -1040,7 +1057,7 @@ def _eval_sticky_navigation_batch(
 
 
 def _sticky_navigation_proposals(mode: CandidateMode) -> tuple[CandidateProposal, ...]:
-    demo = (
+    demo: tuple[CandidateProposal, ...] = (
         CandidateProposal(
             source_code=(
                 "def delta(obs):\n"
@@ -1138,6 +1155,7 @@ def _sticky_navigation_proposals(mode: CandidateMode) -> tuple[CandidateProposal
             },
         ),
     )
+    demo = _robust_first(demo)
     if mode == "mixed_adversarial":
         return demo + _adversarial_proposals(_STICKY_NAVIGATION_CONTRACT.action_dim)
     return demo
@@ -1250,7 +1268,7 @@ def _eval_regime_stabilizer_batch(
 
 
 def _regime_stabilizer_proposals(mode: CandidateMode) -> tuple[CandidateProposal, ...]:
-    demo = (
+    demo: tuple[CandidateProposal, ...] = (
         CandidateProposal(
             source_code=(
                 "def delta(obs):\n"
@@ -1329,6 +1347,7 @@ def _regime_stabilizer_proposals(mode: CandidateMode) -> tuple[CandidateProposal
             },
         ),
     )
+    demo = _robust_first(demo)
     if mode == "mixed_adversarial":
         return demo + _adversarial_proposals(_REGIME_STABILIZER_CONTRACT.action_dim)
     return demo
