@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 660" width="1160" height="660" role="img" aria-label="loopback-hl v1.1.0 Multi-Target Zero-Token Latency Proof">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B1120"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+  </defs>
+  <rect width="1160" height="660" fill="url(#bg)" rx="16"/>
+  <rect x="1" y="1" width="1158" height="658" fill="none" stroke="#1E293B" stroke-width="2" rx="15"/>
+
+  <text x="48" y="54" fill="#F8FAFC" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="800">loopback-hl v1.1.0 — Reproducible Multi-Target Latency Proof</text>
+  <text x="48" y="82" fill="#94A3B8" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="14">4-task mean of per-task medians (5 trials each, anti-DCE sink verified) · Log10 scale (lower is faster) · 0 runtime tokens</text>
+
+  <rect x="48" y="102" width="252" height="66" rx="10" fill="#111C33" stroke="#10B981" stroke-width="1.5"/>
+  <text x="64" y="126" fill="#6EE7B7" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">ANSI C99 (-O3, STATIC)</text>
+  <text x="64" y="155" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, monospace" font-size="24" font-weight="800">13.5 ns</text>
+
+  <rect x="318" y="102" width="252" height="66" rx="10" fill="#111C33" stroke="#F59E0B" stroke-width="1.5"/>
+  <text x="334" y="126" fill="#FCD34D" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">JS ES MODULE (NODE 22)</text>
+  <text x="334" y="155" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, monospace" font-size="24" font-weight="800">541.8 ns</text>
+
+  <rect x="588" y="102" width="252" height="66" rx="10" fill="#111C33" stroke="#38BDF8" stroke-width="1.5"/>
+  <text x="604" y="126" fill="#7DD3FC" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">ISOLATED PYTHON (-I -S -B)</text>
+  <text x="604" y="155" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, monospace" font-size="24" font-weight="800">12.00 µs</text>
+
+  <rect x="858" y="102" width="252" height="66" rx="10" fill="#111C33" stroke="#A78BFA" stroke-width="1.5"/>
+  <text x="874" y="126" fill="#C4B5FD" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">VS. DIRECT QWEN 3.5 9B</text>
+  <text x="874" y="155" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, monospace" font-size="22" font-weight="800">1.17B× faster</text>
+
+  <line x1="275.0" y1="196" x2="275.0" y2="492" stroke="#1E293B" stroke-dasharray="4 4" stroke-width="1"/>
+  <text x="275.0" y="512" fill="#64748B" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" text-anchor="middle">1 ns</text>
+  <line x1="409.5" y1="196" x2="409.5" y2="492" stroke="#1E293B" stroke-dasharray="4 4" stroke-width="1"/>
+  <text x="409.5" y="512" fill="#64748B" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" text-anchor="middle">100 ns</text>
+  <line x1="476.8" y1="196" x2="476.8" y2="492" stroke="#1E293B" stroke-dasharray="4 4" stroke-width="1"/>
+  <text x="476.8" y="512" fill="#64748B" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" text-anchor="middle">1 µs</text>
+  <line x1="611.4" y1="196" x2="611.4" y2="492" stroke="#1E293B" stroke-dasharray="4 4" stroke-width="1"/>
+  <text x="611.4" y="512" fill="#64748B" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" text-anchor="middle">100 µs</text>
+  <line x1="678.6" y1="196" x2="678.6" y2="492" stroke="#1E293B" stroke-dasharray="4 4" stroke-width="1"/>
+  <text x="678.6" y="512" fill="#64748B" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" text-anchor="middle">1 ms</text>
+  <line x1="880.5" y1="196" x2="880.5" y2="492" stroke="#1E293B" stroke-dasharray="4 4" stroke-width="1"/>
+  <text x="880.5" y="512" fill="#64748B" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" text-anchor="middle">1 s</text>
+  <line x1="1015.0" y1="196" x2="1015.0" y2="492" stroke="#1E293B" stroke-dasharray="4 4" stroke-width="1"/>
+  <text x="1015.0" y="512" fill="#64748B" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" text-anchor="middle">100 s</text>
+  <text x="260" y="227.0" fill="#E2E8F0" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" font-weight="600" text-anchor="end">ANSI C99 (-O3, static)</text>
+  <rect x="275.0" y="212.0" width="76.1" height="22" rx="5" fill="#10B981"/>
+  <text x="361.1" y="227.0" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700">13.5 ns</text>
+  <text x="260" y="267.0" fill="#E2E8F0" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" font-weight="600" text-anchor="end">ANSI C99 (-O3, dynamic)</text>
+  <rect x="275.0" y="252.0" width="150.0" height="22" rx="5" fill="#059669"/>
+  <text x="435.0" y="267.0" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700">169.8 ns</text>
+  <text x="260" y="307.0" fill="#E2E8F0" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" font-weight="600" text-anchor="end">JS ES Module (Node 22, static)</text>
+  <rect x="275.0" y="292.0" width="183.9" height="22" rx="5" fill="#F59E0B"/>
+  <text x="468.9" y="307.0" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700">541.8 ns</text>
+  <text x="260" y="347.0" fill="#E2E8F0" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" font-weight="600" text-anchor="end">JS ES Module (Node 22, dyn.)</text>
+  <rect x="275.0" y="332.0" width="201.6" height="22" rx="5" fill="#D97706"/>
+  <text x="486.6" y="347.0" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700">991.8 ns</text>
+  <text x="260" y="387.0" fill="#E2E8F0" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" font-weight="600" text-anchor="end">Isolated Python (static)</text>
+  <rect x="275.0" y="372.0" width="274.4" height="22" rx="5" fill="#38BDF8"/>
+  <text x="559.4" y="387.0" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700">12.00 µs</text>
+  <text x="260" y="427.0" fill="#E2E8F0" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" font-weight="600" text-anchor="end">Isolated Python (dynamic)</text>
+  <rect x="275.0" y="412.0" width="299.2" height="22" rx="5" fill="#0284C7"/>
+  <text x="584.2" y="427.0" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700">28.02 µs</text>
+  <text x="260" y="467.0" fill="#E2E8F0" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" font-weight="600" text-anchor="end">Direct Qwen 3.5 9B (Q4_K_M)</text>
+  <rect x="275.0" y="452.0" width="686.3" height="22" rx="5" fill="#F43F5E"/>
+  <text x="971.3" y="467.0" fill="#F8FAFC" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700">15.91 s</text>
+  <line x1="48" y1="534" x2="1112" y2="534" stroke="#1E293B" stroke-width="1"/>
+  <text x="48" y="560" fill="#CBD5E1" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12">Parity (Py ↔ C99 ↔ JS): max |Δ| = 2.22e-16  |  Cliff 161.0==162.0: True  |  Mass err: 2.22e-16</text>
+  <text x="48" y="582" fill="#CBD5E1" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12">POLA repair: ACCEPTED (1 repair)  |  import os: REJECTED_POLA (0)  |  dunder: REJECTED_POLA (0)  |  Best-of-3 PD: True</text>
+  <text x="48" y="610" fill="#64748B" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="11">Intel(R) Xeon(R) CPU @ 2.30GHz (x86_64) · gcc 13.3.0 · Node v22.23.5 · Python 3.12.16 · Qwen baseline: qwen35_9b_comparison.json</text>
+  <text x="48" y="630" fill="#475569" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11">Reproduce: python3 -B benchmarks/verify_v11_proof.py  ·  Raw: benchmarks/results/v11_multitarget_proof.json  ·  MIT · Stefan Rohringer</text>
+</svg>

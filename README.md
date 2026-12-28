@@ -147,16 +147,25 @@ Using **`Qwen3.5-9B-Q4_K_M.gguf`** (4-bit quantized, [Apache-2.0](https://www.ap
 3. **Benign POLA Self-Repair & Best-of-$N$ Public-Probe Tournament ([`loopback_hl/llm.py`](loopback_hl/llm.py)):** Enable `--pola-repairs 2 --candidates 3` on `run` and `llm-compare` to repair harmless syntax truncations or forbidden `_tmp` helper names and pick the strongest candidate on public probes only — **never** auto-repairing security escapes (`import os`, `os.environ`, dunder escapes stay hard-blocked with `REJECTED_POLA`).
 4. **Interactive Browser Live Lab ([`docs/index.html`](docs/index.html)):** Try the corridor & 10-D lander physics simulator, live POLA L1/L2 checker, and real Python / C99 / JS compiled-output inspector directly in your browser at **[stefanrohringer.github.io/loopback-hl](https://stefanrohringer.github.io/loopback-hl/)** (100% self-contained, zero CDNs).
 
-### Multi-Target Compiled Runtime Latency (4-Task Mean, `0` Runtime Tokens)
+### Multi-Target Compiled Runtime Latency — Reproducible Proof (`0` Runtime Tokens)
 
-| Target / Execution Mode | 4-Task Mean Latency | Relative Speed vs. Direct Qwen 3.5 9B (`15.91 s`) | Runtime Dependencies |
+Every number below is generated reproducibly via `python3 -B benchmarks/verify_v11_proof.py` and committed with raw 5-trial timings, anti-DCE sink checksums, SHA-256 artifact hashes, and toolchain metadata in [benchmarks/results/v11_multitarget_proof.json](benchmarks/results/v11_multitarget_proof.json).
+
+![Reproducible Multi-Target Latency Proof](assets/v11_multitarget_latency.svg)
+
+| Target / Execution Mode | 4-Task Mean of Medians | vs. Direct Qwen 3.5 9B (`15.91 s`) | Runtime Dependencies |
 | :--- | :---: | :---: | :--- |
-| **ANSI C99 Header (`-O3`, zero `malloc`)** | **`24.6 ns` (`0.025 µs`)** | **`~646,000,000×` faster** | `libm` only (`-lm`) |
-| **JavaScript ES Module (Node.js v22)** | **`0.86 µs` (`860 ns`)** | **`~18,500,000×` faster** | None (pure ESM) |
-| **Isolated Python (`python3 -I -S -B`)** | **`13.8 µs`** | **`~1,150,000×` faster** | None (pure stdlib) |
+| **ANSI C99 Header (`-O3`, static)** | **`13.5 ns`** (`3.85–37.12 ns`) | **`~1.17B×` faster** (`886×` vs. Py) | `libm` only (`-lm`) |
+| **ANSI C99 Header (`-O3`, dynamic routing)** | **`169.8 ns`** (`134.89–195.05 ns`) | **`~93.7M×` faster** (`165×` vs. Py) | `libm` only (`-lm`) |
+| **JS ES Module (Node.js v22, static)** | **`541.8 ns`** (`0.54 µs`) | **`~29.4M×` faster** | None (pure ESM) |
+| **JS ES Module (Node.js v22, dynamic)** | **`991.8 ns`** (`0.99 µs`) | **`~16.0M×` faster** | None (pure ESM) |
+| **Isolated Python (`-I -S -B`, static)** | **`12.00 µs`** (`7.53–19.73 µs`) | **`~1.33M×` faster** | None (pure stdlib) |
+| **Isolated Python (`-I -S -B`, dynamic)** | **`28.02 µs`** (`22.34–34.15 µs`) | **`~568K×` faster** | None (pure stdlib) |
 | **Direct Local Qwen 3.5 9B (`Q4_K_M`)** | `15.91 s` | `1×` (baseline) | Local GGUF inference server |
 
-*Measured across `quantized_corridor` (`45.2 ns` C99 / `798.4 ns` JS / `13.38 µs` Py), `sticky_navigation` (`40.3 ns` / `996.3 ns` / `16.96 µs`), `regime_stabilizer` (`5.5 ns` / `778.5 ns` / `10.14 µs`), and `sensor_fusion_lander` (`7.5 ns` / `867.6 ns` / `14.53 µs`) with both static and `--dynamic-routing` self-tests verified.*
+*Methodology: single-thread warm-cache in-process latency over 6 repeating public probe vectors per task (5 independent timed trials with anti-DCE `volatile`/accumulator sinks, `gcc 13.3.0 -std=c99 -pedantic -O3 -Wall -Wextra -Werror`, Node `v22.23.5`, Python `3.12.16` on `Intel(R) Xeon(R) CPU @ 2.30GHz`). Cross-target numerical parity across Python ↔ C99 ↔ JS: **`max |Δ| = 2.22e-16`**. Baseline `15,911.65 ms` comes from [benchmarks/results/qwen35_9b_comparison.json](benchmarks/results/qwen35_9b_comparison.json).*
+
+*Per-task static medians (`C99 / JS / Python`): `quantized_corridor` (`37.12 ns / 471.59 ns / 10.24 µs`), `sticky_navigation` (`3.85 ns / 575.03 ns / 10.51 µs`), `regime_stabilizer` (`4.26 ns / 465.01 ns / 7.53 µs`), and `sensor_fusion_lander` (`8.95 ns / 655.61 ns / 19.73 µs`).*
 
 ---
 

@@ -670,8 +670,32 @@ def test_github_pages_live_demo_is_self_contained_and_clean() -> None:
     assert "antigravity" not in html.lower()
     assert "jetski" not in html.lower()
     assert "devbox" not in html.lower()
-    assert "24.6" in html
+    assert "13.5" in html
     assert "C99" in html
+
+
+def test_v11_reproducible_proof_artifacts_validate() -> None:
+    proof_script = REPO_ROOT / "benchmarks" / "verify_v11_proof.py"
+    proof_json = REPO_ROOT / "benchmarks" / "results" / "v11_multitarget_proof.json"
+    proof_svg = REPO_ROOT / "assets" / "v11_multitarget_latency.svg"
+    proof_png = REPO_ROOT / "assets" / "v11_multitarget_latency.png"
+    assert proof_script.is_file()
+    assert proof_json.is_file()
+    assert proof_svg.is_file() and proof_svg.stat().st_size > 1000
+    assert proof_png.is_file() and proof_png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+    data = json.loads(proof_json.read_text(encoding="utf-8"))
+    assert data["schema_version"] == "1.1.0"
+    assert data["aggregate"]["max_cross_target_abs_diff"] < 1e-12
+    assert data["dynamic_routing_invariants"]["cliff_161_equals_162"] is True
+    assert data["dynamic_routing_invariants"]["max_mass_conservation_abs_err"] < 1e-12
+    sec = data["pola_repair_and_tournament"]
+    assert sec["benign_repair"]["status"] == "ACCEPTED"
+    assert sec["hostile_escapes"]["import_os"]["repairs_attempted"] == 0
+    assert sec["hostile_escapes"]["import_os"]["status"] == "REJECTED_POLA"
+    assert sec["hostile_escapes"]["dunder_mro"]["repairs_attempted"] == 0
+    assert sec["hostile_escapes"]["dunder_mro"]["status"] == "REJECTED_POLA"
+    assert sec["best_of_3_tournament"]["selected_smooth_pd"] is True
 
 
 def test_publish_pypi_workflow_exists_and_is_safely_gated() -> None:
