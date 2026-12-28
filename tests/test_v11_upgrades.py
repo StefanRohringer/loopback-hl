@@ -1,0 +1,684 @@
+"""Comprehensive tests for all five loopback-hl v1.1.0 upgrades.
+
+Covers:
+1. Custom task & duck-typed Gymnasium/classic Gym adapters (`loopback_hl.adapters`).
+2. Multi-target zero-token native compiler (`python`, `c99`, `js`) + CLI flags.
+3. Benign POLA self-repair & Best-of-N public-probe tournament (`loopback_hl.llm`).
+4. Dynamic state-conditioned Loopback routing (`loopback_hl.core` + compiler).
+5. Self-contained GitHub Pages live demo (`docs/index.html`) & gated PyPI workflow.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import loopback_hl
+from loopback_hl.adapters import PerturbationParams, make_custom_task, wrap_step_env
+from loopback_hl.audit import PerturbationAuditor
+from loopback_hl.cli import main as cli_main
+from loopback_hl.compiler import compile_policy, verify_compiled_file
+from loopback_hl.complex_tasks import get_complex_task
+from loopback_hl.core import (
+    AnchorPolicy,
+    ContentPriorReader,
+    DeltaLedger,
+    DeltaStatus,
+    GeometricDecay,
+    LoopbackConfig,
+    TaskContract,
+    compose_dynamic_policy,
+    compose_dynamic_raw_policy,
+    project_observation_query,
+)
+from loopback_hl.harness import (
+    CAISHarness,
+    DeltaProposal,
+    HarnessConfig,
+    POLAGate,
+    SequenceBuilder,
+)
+from loopback_hl.llm import (
+    LLMBuilderAdapter,
+    build_pola_repair_prompt,
+    synthesize_auto_delta,
+)
+from loopback_hl.targets import normalize_compile_target
+from loopback_hl.tasks import CandidateProposal, compile_trusted_policy, get_task, list_tasks
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+GCC_BIN = shutil.which("gcc")
+NODE_BIN = shutil.which("node")
+HAS_GCC = GCC_BIN is not None
+HAS_NODE = NODE_BIN is not None
+
+
+class _MockGymnasiumEnv:
+    """Minimal duck-typed 5-tuple Gymnasium-compatible 1D target-tracking env."""
+
+    def __init__(self, seed: int = 0, ood_scale: float = 1.0) -> None:
+        self._base = 0.2 if (seed % 2 == 0) else -0.2
+        self._pos = self._base * ood_scale
+        self._vel = 0.0
+        self._step = 0
+        self.closed = False
+
+    def reset(self, *, seed: int | None = None) -> tuple[list[float], dict[str, Any]]:
+        if seed is not None:
+            self._pos = (0.2 if (seed % 2 == 0) else -0.2) * (
+                1.0 + 0.05 * ((seed % 5) - 2)
+            )
+        self._vel = 0.0
+        self._step = 0
+        return [self._pos, self._vel, 161.5], {}
+
+    def step(
+        self, action: list[float] | tuple[float, ...]
+    ) -> tuple[list[float], float, bool, bool, dict[str, Any]]:
+        u = max(-1.0, min(1.0, float(action[0])))
+        self._vel = 0.85 * self._vel + 0.25 * u
+        self._pos += self._vel
+        self._step += 1
+        err = abs(self._pos)
+        reward = max(0.0, 1.0 - err)
+        terminated = err > 5.0
+        truncated = self._step >= 30
+        return [self._pos, self._vel, 161.5], reward, terminated, truncated, {}
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class _MockClassicGymEnv:
+    """Minimal duck-typed 4-tuple classic OpenAI Gym discrete env."""
+
+    def __init__(self) -> None:
+        self._pos = 0.5
+        self._step = 0
+
+    def reset(self) -> list[float]:
+        self._pos = 0.5
+        self._step = 0
+        return [self._pos, 0.0]
+
+    def step(self, action: int) -> tuple[list[float], float, bool, dict[str, Any]]:
+        delta = -0.15 if int(action) == 0 else 0.15
+        self._pos += delta
+        self._step += 1
+        reward = max(0.0, 1.0 - abs(self._pos))
+        done = self._step >= 20
+        return [self._pos, float(action)], reward, done, {}
+
+
+def _build_task_ledger(task_name: str, *, steps: int = 2) -> tuple[AnchorPolicy, DeltaLedger]:
+    spec = get_complex_task(task_name) if task_name == "sensor_fusion_lander" else get_task(
+        task_name
+    )
+    harness = CAISHarness(spec)
+    proposals = spec.default_candidate_proposals("loopback_demo")
+    harness.run(SequenceBuilder(proposals), steps=steps)
+    return harness.ledger.anchor, harness.ledger
+
+
+def _eval_c99_predict(header_path: Path, obs: list[float], tmp_path: Path) -> list[float]:
+    exe = tmp_path / f"pred_{header_path.stem}"
+    obs_csv = ", ".join(repr(float(v)) for v in obs)
+    driver = (
+        "#include <stdio.h>\n"
+        f'#include "{header_path}"\n'
+        "int main(void) {\n"
+        f"    const double obs[LOOPBACK_HL_OBS_DIM] = {{{obs_csv}}};\n"
+        "    double out[LOOPBACK_HL_ACTION_DIM];\n"
+        "    int i;\n"
+        "    loopback_predict_raw(obs, out);\n"
+        '    printf("[");\n'
+        "    for (i = 0; i < LOOPBACK_HL_ACTION_DIM; ++i) {\n"
+        '        if (i > 0) printf(", ");\n'
+        '        printf("%.17g", out[i]);\n'
+        "    }\n"
+        '    printf("]\\n");\n'
+        "    return 0;\n"
+        "}\n"
+    )
+    src = tmp_path / f"pred_{header_path.stem}.c"
+    src.write_text(driver, encoding="utf-8")
+    assert GCC_BIN is not None
+    subprocess.run(
+        [
+            GCC_BIN,
+            "-std=c99",
+            "-pedantic",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            str(src),
+            "-lm",
+            "-o",
+            str(exe),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    proc = subprocess.run([str(exe)], check=True, capture_output=True, text=True)
+    result: list[float] = json.loads(proc.stdout.strip())
+    return result
+
+
+def _eval_js_predict(mjs_path: Path, obs: list[float]) -> list[float]:
+    assert NODE_BIN is not None
+    script = (
+        f"import {{ predictRaw }} from {json.dumps(mjs_path.as_uri())};\n"
+        f"console.log(JSON.stringify(predictRaw({json.dumps(obs)})));\n"
+    )
+    proc = subprocess.run(
+        [NODE_BIN, "--input-type=module", "-e", script],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    result: list[float] = json.loads(proc.stdout.strip())
+    return result
+
+
+def _eval_py_predict(py_path: Path, obs: list[float]) -> list[float]:
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-S",
+            "-B",
+            str(py_path),
+            "--predict",
+            json.dumps(obs),
+            "--json",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    payload = json.loads(proc.stdout.strip())
+    return [float(x) for x in payload["raw"]]
+
+
+# ---------------------------------------------------------------------------
+# Upgrade 1: Custom Task & Duck-Typed Gymnasium / Classic Gym Adapters
+# ---------------------------------------------------------------------------
+
+
+def test_make_custom_task_supports_all_perturbations_and_cais() -> None:
+    seen_params: list[PerturbationParams] = []
+
+    def episode_fn(policy_fn: Any, seed: int, params: PerturbationParams) -> float:
+        seen_params.append(params)
+        obs = (0.4 * params.ood_scale, -0.1)
+        out = policy_fn(obs)
+        u = max(-1.0, min(1.0, float(out[0])))
+        err = abs(obs[0] + 0.4 * u) + (0.05 if params.obs_noise_std > 0 else 0.0)
+        return max(0.0, 1.0 - err)
+
+    spec = make_custom_task(
+        name="custom_1d_track",
+        obs_dim=2,
+        action_dim=1,
+        episode_fn=episode_fn,
+        proposals=(
+            CandidateProposal(
+                source_code="def delta(obs):\n    return [-0.9 * obs[0]]\n",
+                fn_name="delta",
+                rationale="Proportional feedback correction",
+            ),
+        ),
+    )
+    harness = CAISHarness(spec)
+    summary = harness.run(SequenceBuilder(spec.default_candidate_proposals()), steps=1)
+    assert summary.accepted_count == 1
+    assert summary.final_audit.robustness_score > summary.initial_audit.robustness_score
+    assert any(p.rounding_jitter for p in seen_params)
+    assert any(p.obs_noise_std > 0.0 for p in seen_params)
+    assert any(p.sticky_action_prob > 0.0 for p in seen_params)
+    assert any(p.ood_scale > 1.0 for p in seen_params)
+
+
+def test_wrap_step_env_gymnasium_5tuple_and_classic_4tuple() -> None:
+    gym_spec = wrap_step_env(
+        _MockGymnasiumEnv,
+        name="mock_gymnasium_5tuple",
+        obs_dim=3,
+        action_dim=1,
+        max_steps=30,
+        reward_min=0.0,
+        reward_max=30.0,
+        quantized_indices=(2,),
+        proposals=(
+            CandidateProposal(
+                source_code="def delta(obs):\n    return [-1.8 * obs[0] - 0.8 * obs[1]]\n",
+                fn_name="delta",
+                rationale="PD damping controller",
+            ),
+        ),
+    )
+    gym_harness = CAISHarness(gym_spec)
+    gym_sum = gym_harness.run(SequenceBuilder(gym_spec.default_candidate_proposals()), steps=1)
+    assert gym_sum.accepted_count == 1
+    assert gym_sum.final_audit.robustness_score > gym_sum.initial_audit.robustness_score
+
+    classic_spec = wrap_step_env(
+        _MockClassicGymEnv,
+        name="mock_classic_4tuple",
+        obs_dim=2,
+        action_dim=2,
+        output_mode="discrete_logits",
+        max_steps=20,
+        reward_min=0.0,
+        reward_max=20.0,
+        proposals=(
+            CandidateProposal(
+                source_code="def delta(obs):\n    return [obs[0], -obs[0]]\n",
+                fn_name="delta",
+                rationale="Move toward zero",
+            ),
+        ),
+    )
+    auditor = PerturbationAuditor(classic_spec)
+    baseline = auditor.audit(CAISHarness(classic_spec).ledger)
+    assert 0.0 <= baseline.robustness_score <= 1.0
+
+
+def test_examples_with_custom_gym_env_runs_cleanly() -> None:
+    script = REPO_ROOT / "examples" / "with_custom_gym_env.py"
+    assert script.is_file()
+    proc = subprocess.run(
+        [sys.executable, "-B", str(script)],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    )
+    assert "mini_cart_balance" in proc.stdout
+    assert "accepted=" in proc.stdout.lower()
+
+
+# ---------------------------------------------------------------------------
+# Upgrade 2 & 4: Multi-Target Compiler + Dynamic State-Conditioned Routing
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "task_name",
+    [*list_tasks(), "sensor_fusion_lander"],
+)
+@pytest.mark.parametrize("dynamic_routing", [False, True])
+def test_multitarget_compile_verify_and_numerical_parity(
+    task_name: str,
+    dynamic_routing: bool,
+    tmp_path: Path,
+) -> None:
+    anchor, ledger = _build_task_ledger(task_name, steps=2)
+    tag = "dyn" if dynamic_routing else "stat"
+    py_path = tmp_path / f"{task_name}_{tag}.py"
+    c_path = tmp_path / f"{task_name}_{tag}.h"
+    js_path = tmp_path / f"{task_name}_{tag}.mjs"
+
+    art_py = compile_policy(
+        anchor, ledger, output_path=py_path, target="python", dynamic_routing=dynamic_routing
+    )
+    art_c = compile_policy(
+        anchor, ledger, output_path=c_path, target="c99", dynamic_routing=dynamic_routing
+    )
+    art_js = compile_policy(
+        anchor, ledger, output_path=js_path, target="js", dynamic_routing=dynamic_routing
+    )
+    assert art_py.target == "python"
+    assert art_c.target == "c99"
+    assert art_js.target == "js"
+    assert art_py.dynamic_routing is dynamic_routing
+    assert art_c.dynamic_routing is dynamic_routing
+    assert art_js.dynamic_routing is dynamic_routing
+
+    assert verify_compiled_file(py_path, target="python") is True
+    if HAS_GCC:
+        assert verify_compiled_file(c_path, target="c99") is True
+    if HAS_NODE:
+        assert verify_compiled_file(js_path, target="js") is True
+
+    spec = (
+        get_complex_task(task_name) if task_name == "sensor_fusion_lander" else get_task(task_name)
+    )
+    probe = [float(v) for v in spec.sample_probe_observations(seed=7, count=1)[0]]
+    py_raw = _eval_py_predict(py_path, probe)
+    if HAS_GCC:
+        c_raw = _eval_c99_predict(c_path, probe, tmp_path)
+        for pv, cv in zip(py_raw, c_raw, strict=True):
+            assert math.isclose(pv, cv, rel_tol=1e-9, abs_tol=1e-9)
+    if HAS_NODE:
+        js_raw = _eval_js_predict(js_path, probe)
+        for pv, jv in zip(py_raw, js_raw, strict=True):
+            assert math.isclose(pv, jv, rel_tol=1e-9, abs_tol=1e-9)
+
+
+def test_auto_delta_wrapper_compiles_to_python_c99_and_js(tmp_path: Path) -> None:
+    spec = get_task("regime_stabilizer")
+    harness = CAISHarness(spec)
+    wrapped = synthesize_auto_delta(
+        "def policy(obs):\n    return [-0.6 * obs[0] - 0.3 * obs[1]]\n",
+        spec.default_anchor().source_code,
+        action_dim=spec.contract.action_dim,
+        active_count=0,
+        decay_lambda=0.75,
+    )
+    harness.step(
+        SequenceBuilder([DeltaProposal(source_code=wrapped, fn_name="delta", rationale="EMA wrap")])
+    )
+    py_p = tmp_path / "auto_delta.py"
+    c_p = tmp_path / "auto_delta.h"
+    js_p = tmp_path / "auto_delta.mjs"
+    compile_policy(harness.ledger.anchor, harness.ledger, output_path=py_p, target="python")
+    compile_policy(
+        harness.ledger.anchor,
+        harness.ledger,
+        output_path=c_p,
+        target="c99",
+        dynamic_routing=True,
+    )
+    compile_policy(
+        harness.ledger.anchor,
+        harness.ledger,
+        output_path=js_p,
+        target="js",
+        dynamic_routing=True,
+    )
+    assert verify_compiled_file(py_p, target="python") is True
+    if HAS_GCC:
+        assert verify_compiled_file(c_p, target="c99") is True
+    if HAS_NODE:
+        assert verify_compiled_file(js_p, target="js") is True
+
+
+def test_cli_compile_c99_and_js_dynamic_routing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ledger_path = tmp_path / "ledger.json"
+    rc_run = cli_main(
+        [
+            "run",
+            "--task",
+            "regime_stabilizer",
+            "--steps",
+            "2",
+            "--ledger-out",
+            str(ledger_path),
+            "--json",
+        ]
+    )
+    assert rc_run == 0
+    _ = capsys.readouterr()
+
+    c_out = tmp_path / "policy.h"
+    js_out = tmp_path / "policy.mjs"
+    assert normalize_compile_target("c") == "c99"
+    assert (
+        cli_main(
+            [
+                "compile",
+                "--ledger",
+                str(ledger_path),
+                "--out",
+                str(c_out),
+                "--target",
+                "c99",
+                "--dynamic-routing",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    c_payload = json.loads(capsys.readouterr().out)
+    assert c_payload["target"] == "c99"
+    assert c_payload["dynamic_routing"] is True
+    assert c_payload["self_test_passed"] is True
+
+    assert (
+        cli_main(
+            [
+                "compile",
+                "--ledger",
+                str(ledger_path),
+                "--out",
+                str(js_out),
+                "--target",
+                "js",
+                "--dynamic-routing",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    js_payload = json.loads(capsys.readouterr().out)
+    assert js_payload["target"] == "js"
+    assert js_payload["dynamic_routing"] is True
+    assert js_payload["self_test_passed"] is True
+
+
+def test_dynamic_routing_cliff_immunity_and_mass_conservation() -> None:
+    q_161 = project_observation_query([161.0, 0.25, -0.1, 0.4, 0.0, 0.1], descriptor_dim=4)
+    q_162 = project_observation_query([162.0, 0.25, -0.1, 0.4, 0.0, 0.1], descriptor_dim=4)
+    assert q_161 == q_162
+    assert all(-1.0 <= v <= 1.0 for v in q_161)
+
+    contract = TaskContract(
+        name="dyn_mass_check",
+        obs_dim=4,
+        action_dim=1,
+        output_mode="continuous",
+        action_low=-2.0,
+        action_high=2.0,
+        descriptor_dim=4,
+    )
+    cfg = LoopbackConfig(decay_lambda=0.75, block_size_k=1, reader_temperature=0.8)
+    anchor_src = "def anchor_h0(obs):\n    return [0.0]\n"
+    anchor = AnchorPolicy(contract=contract, source_code=anchor_src, fn_name="anchor_h0")
+    ledger = DeltaLedger(anchor=anchor, config=cfg)
+
+    gate = POLAGate()
+    d1_src = "def delta(obs):\n    return [0.5 * obs[0]]\n"
+    d2_src = "def delta(obs):\n    return [-0.3 * obs[1]]\n"
+    s1 = gate.validate_static(d1_src, fn_name="delta")
+    s2 = gate.validate_static(d2_src, fn_name="delta")
+    ledger.append(
+        delta_id="d1",
+        source_code=d1_src,
+        fn_name="delta",
+        descriptor=(1.0, 0.0, 0.0, 0.0),
+        ast_nodes=s1.ast_nodes,
+        cyclomatic_complexity=s1.cyclomatic_complexity,
+        status=DeltaStatus.ACCEPTED,
+    )
+    ledger.append(
+        delta_id="d2",
+        source_code=d2_src,
+        fn_name="delta",
+        descriptor=(0.0, 1.0, 0.0, 0.0),
+        ast_nodes=s2.ast_nodes,
+        cyclomatic_complexity=s2.cyclomatic_complexity,
+        status=DeltaStatus.ACCEPTED,
+    )
+
+    accepted = ledger.accepted_deltas()
+    expected_bs = GeometricDecay.total_weight_bound(len(accepted), cfg)
+    for obs in ([2.0, 0.0, 0.0, 0.0], [0.0, 2.0, 0.0, 0.0], [-1.5, 0.8, 0.2, -0.3]):
+        q = project_observation_query(obs, contract.descriptor_dim)
+        weighted = ContentPriorReader.allocate_weights(accepted, cfg, query=q)
+        assert math.isclose(
+            math.fsum(w for _, w in weighted), expected_bs, rel_tol=1e-12, abs_tol=1e-12
+        )
+
+    anchor_fn = compile_trusted_policy(anchor_src, fn_name="anchor_h0")
+    delta_fns = {
+        "d1": compile_trusted_policy(d1_src, fn_name="delta"),
+        "d2": compile_trusted_policy(d2_src, fn_name="delta"),
+    }
+    dyn_raw = compose_dynamic_raw_policy(ledger, anchor_fn=anchor_fn, delta_fns=delta_fns)
+    dyn_pol = compose_dynamic_policy(ledger, anchor_fn=anchor_fn, delta_fns=delta_fns)
+    out_a = dyn_raw([1.5, 0.0, 0.0, 0.0])
+    out_b = dyn_raw([0.0, 1.5, 0.0, 0.0])
+    assert out_a != out_b
+    act_a = dyn_pol([1.5, 0.0, 0.0, 0.0])
+    assert isinstance(act_a, tuple)
+    assert math.isclose(act_a[0], max(-2.0, min(2.0, out_a[0])), rel_tol=1e-12)
+
+
+# ---------------------------------------------------------------------------
+# Upgrade 3: Benign POLA Self-Repair & Best-of-N Public-Probe Tournament
+# ---------------------------------------------------------------------------
+
+
+def test_pola_self_repair_fixes_benign_underscore_and_syntax_only() -> None:
+    spec = get_task("regime_stabilizer")
+    harness = CAISHarness(spec, config=HarnessConfig())
+    view = harness.build_view()
+
+    prompt = build_pola_repair_prompt(
+        view,
+        failed_source="def policy(obs):\n    _tmp = -obs[0]\n    return [_tmp]\n",
+        lint_reason="Forbidden leading underscore identifier '_tmp'",
+        expected_fn="policy",
+    )
+    assert "failed static lint" in prompt.lower()
+    assert "_tmp" in prompt
+
+    calls: list[str] = []
+
+    def _benign_repair_client(prompt_text: str) -> str:
+        calls.append(prompt_text)
+        if len(calls) == 1:
+            return (
+                "```python\n"
+                "def policy(obs):\n"
+                "    _tmp = -0.6 * obs[0] - 0.3 * obs[1]\n"
+                "    return [_tmp]\n"
+                "```\n"
+            )
+        return (
+            "```python\n"
+            "def policy(obs):\n"
+            "    u = -0.6 * obs[0] - 0.3 * obs[1]\n"
+            "    return [u]\n"
+            "```\n"
+        )
+
+    adapter = LLMBuilderAdapter(
+        _benign_repair_client,
+        mode="auto_delta",
+        decay_lambda=0.75,
+        max_pola_repairs=2,
+    )
+    summary = harness.run(adapter, steps=1)
+    assert len(calls) == 2
+    assert adapter.proposed_sources[0]["repairs_attempted"] == 1
+    assert summary.outcomes[0].status == DeltaStatus.ACCEPTED
+
+
+@pytest.mark.parametrize(
+    "hostile_src",
+    [
+        "import os\ndef policy(obs):\n    return [0.0]\n",
+        "def policy(obs):\n    return [len(obs.__class__.__mro__)]\n",
+    ],
+)
+def test_pola_self_repair_never_repairs_security_escapes(hostile_src: str) -> None:
+    spec = get_task("regime_stabilizer")
+    harness = CAISHarness(spec, config=HarnessConfig())
+    calls = 0
+
+    def _hostile_client(_prompt: str) -> str:
+        nonlocal calls
+        calls += 1
+        return f"```python\n{hostile_src}```\n"
+
+    adapter = LLMBuilderAdapter(
+        _hostile_client,
+        mode="auto_delta",
+        max_pola_repairs=2,
+    )
+    summary = harness.run(adapter, steps=1)
+    assert calls == 1
+    assert adapter.proposed_sources[0]["repairs_attempted"] == 0
+    assert summary.outcomes[0].status == DeltaStatus.REJECTED_POLA
+
+
+def test_best_of_n_tournament_picks_responsive_public_probe_winner() -> None:
+    spec = get_task("regime_stabilizer")
+    harness = CAISHarness(spec, config=HarnessConfig())
+    seq = [
+        # Candidate 0: constant dead zero policy (flat -> low variance score)
+        "def policy(obs):\n    return [0.0]\n",
+        # Candidate 1: smooth responsive PD-like controller (high public-probe score)
+        "def policy(obs):\n    return [-0.6 * obs[0] - 0.3 * obs[1]]\n",
+        # Candidate 2: bang-bang extreme saturation (penalized)
+        "def policy(obs):\n    return [99.0 if obs[0] >= 0.0 else -99.0]\n",
+    ]
+    idx = 0
+
+    def _tournament_client(_prompt: str) -> str:
+        nonlocal idx
+        code = seq[idx % len(seq)]
+        idx += 1
+        return f"```python\n{code}```\n"
+
+    adapter = LLMBuilderAdapter(
+        _tournament_client,
+        mode="auto_delta",
+        candidates_per_step=3,
+        max_pola_repairs=0,
+    )
+    summary = harness.run(adapter, steps=1)
+    assert idx == 3
+    meta = adapter.proposed_sources[0]
+    assert meta["candidates_evaluated"] == 3
+    assert "-0.6 * obs[0]" in str(meta["candidate_source"])
+    assert summary.outcomes[0].status in {DeltaStatus.ACCEPTED, DeltaStatus.REJECTED_AUDIT}
+
+
+# ---------------------------------------------------------------------------
+# Upgrade 5: Self-Contained GitHub Pages Demo & Gated PyPI Workflow
+# ---------------------------------------------------------------------------
+
+
+def test_github_pages_live_demo_is_self_contained_and_clean() -> None:
+    assert loopback_hl.__version__ == "1.1.0"
+    nojekyll = REPO_ROOT / "docs" / ".nojekyll"
+    demo_html = REPO_ROOT / "docs" / "index.html"
+    assert nojekyll.is_file()
+    assert demo_html.is_file() and demo_html.stat().st_size > 10_000
+
+    html = demo_html.read_text(encoding="utf-8")
+    assert not re.search(r'<script[^>]+src\s*=\s*["\']https?://', html, re.IGNORECASE)
+    assert not re.search(r'<link[^>]+href\s*=\s*["\']https?://', html, re.IGNORECASE)
+    assert not re.search(r"\b(TODO|FIXME|TBD|placeholder)\b", html)
+    assert "/home/" not in html
+    assert "antigravity" not in html.lower()
+    assert "jetski" not in html.lower()
+    assert "devbox" not in html.lower()
+    assert "24.6" in html
+    assert "C99" in html
+
+
+def test_publish_pypi_workflow_exists_and_is_safely_gated() -> None:
+    wf_path = REPO_ROOT / ".github" / "workflows" / "publish-pypi.yml"
+    assert wf_path.is_file()
+    text = wf_path.read_text(encoding="utf-8")
+    assert "PYPI_TRUSTED_PUBLISHING_ENABLED == 'true'" in text
+    assert "pypa/gh-action-pypi-publish@release/v1" in text
+    assert "id-token: write" in text
+    assert "skip-existing: true" in text

@@ -54,9 +54,12 @@ __all__ = [
     "OutputMode",
     "TaskContract",
     "compose_callable_policy",
+    "compose_dynamic_policy",
+    "compose_dynamic_raw_policy",
     "compose_raw_outputs",
     "compose_raw_policy",
     "compute_genesis_hash",
+    "project_observation_query",
 ]
 
 
@@ -1621,3 +1624,95 @@ def compose_callable_policy(
         return contract.select_action(raw_policy(obs))
 
     return _action_policy
+
+
+def project_observation_query(obs: Sequence[float], descriptor_dim: int) -> tuple[float, ...]:
+    """Fold an observation vector into a bounded, cliff-immune routing query via tanh."""
+    valid_obs = _require_float_sequence(obs, "obs", min_len=1)
+    dim = _require_int(descriptor_dim, "descriptor_dim", min_value=1)
+    n_obs = len(valid_obs)
+    out: list[float] = []
+    for slot in range(dim):
+        total = math.fsum(valid_obs[idx] for idx in range(n_obs) if idx % dim == slot)
+        q_val = math.tanh(total)
+        out.append(0.0 if q_val == 0.0 else q_val)
+    return tuple(out)
+
+
+def compose_dynamic_raw_policy(
+    ledger: DeltaLedger,
+    *,
+    anchor_fn: Callable[[Sequence[float]], Sequence[float]],
+    delta_fns: Mapping[str, Callable[[Sequence[float]], Sequence[float]]],
+    config: LoopbackConfig | None = None,
+    query_fn: Callable[[Sequence[float], int], Sequence[float]] | None = None,
+) -> Callable[[Sequence[float]], tuple[float, ...]]:
+    """Compose a state-conditioned Loopback raw policy using ContentPriorReader per call."""
+    if not isinstance(ledger, DeltaLedger):
+        raise TypeError(f"ledger must be a DeltaLedger, got {type(ledger).__name__}")
+    if not callable(anchor_fn):
+        raise TypeError("anchor_fn must be callable")
+    if not isinstance(delta_fns, Mapping):
+        raise TypeError(f"delta_fns must be a Mapping, got {type(delta_fns).__name__}")
+
+    effective_cfg = ledger.config if config is None else config
+    if not isinstance(effective_cfg, LoopbackConfig):
+        raise TypeError(f"config must be a LoopbackConfig, got {type(effective_cfg).__name__}")
+
+    q_fn = project_observation_query if query_fn is None else query_fn
+    if not callable(q_fn):
+        raise TypeError("query_fn must be callable")
+
+    contract = ledger.anchor.contract
+    accepted = ledger.accepted_deltas()
+    fn_snapshot: dict[str, Callable[[Sequence[float]], Sequence[float]]] = {}
+    for rec in accepted:
+        fn = delta_fns.get(rec.delta_id)
+        if not callable(fn):
+            raise KeyError(
+                f"delta_fns missing callable for accepted delta_id {rec.delta_id!r}"
+            )
+        fn_snapshot[rec.delta_id] = fn
+
+    def _dynamic_raw_policy(obs: Sequence[float]) -> tuple[float, ...]:
+        valid_obs = contract.validate_observation(obs)
+        anchor_out = anchor_fn(valid_obs)
+        if not accepted:
+            return compose_raw_outputs(anchor_out, (), contract=contract)
+        query_vec = q_fn(valid_obs, contract.descriptor_dim)
+        weighted_pairs = ContentPriorReader.allocate_weights(
+            accepted,
+            effective_cfg,
+            query=query_vec,
+        )
+        weighted_outs = tuple(
+            (fn_snapshot[rec.delta_id](valid_obs), weight) for rec, weight in weighted_pairs
+        )
+        return compose_raw_outputs(anchor_out, weighted_outs, contract=contract)
+
+    return _dynamic_raw_policy
+
+
+def compose_dynamic_policy(
+    ledger: DeltaLedger,
+    *,
+    anchor_fn: Callable[[Sequence[float]], Sequence[float]],
+    delta_fns: Mapping[str, Callable[[Sequence[float]], Sequence[float]]],
+    config: LoopbackConfig | None = None,
+    query_fn: Callable[[Sequence[float], int], Sequence[float]] | None = None,
+) -> Callable[[Sequence[float]], int | tuple[float, ...]]:
+    """Compose a state-conditioned Loopback action policy with exact B_s mass conservation."""
+    raw_policy = compose_dynamic_raw_policy(
+        ledger,
+        anchor_fn=anchor_fn,
+        delta_fns=delta_fns,
+        config=config,
+        query_fn=query_fn,
+    )
+    contract = ledger.anchor.contract
+
+    def _dynamic_action_policy(obs: Sequence[float]) -> int | tuple[float, ...]:
+        return contract.select_action(raw_policy(obs))
+
+    return _dynamic_action_policy
+

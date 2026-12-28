@@ -29,6 +29,7 @@ from loopback_hl.llm import (
     resolve_any_task,
     run_llm_head_to_head,
 )
+from loopback_hl.targets import normalize_compile_target
 from loopback_hl.tasks import get_task, list_tasks
 
 __all__ = ["build_parser", "main"]
@@ -99,6 +100,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
             client,
             mode=bmode,
             decay_lambda=float(args.decay_lambda),
+            max_pola_repairs=int(getattr(args, "pola_repairs", 0)),
+            candidates_per_step=int(getattr(args, "candidates", 1)),
         )
         summary = harness.run(builder, steps=int(args.steps))
         llm_telemetry = client.telemetry_summary()
@@ -124,9 +127,14 @@ def _cmd_run(args: argparse.Namespace) -> int:
             config=lb_cfg,
             latest_audit=summary.final_audit,
             output_path=comp_path,
+            target=getattr(args, "target", "python"),
+            dynamic_routing=bool(getattr(args, "dynamic_routing", False)),
         )
         compile_out_str = str(comp_path)
-        compiled_verified = verify_compiled_file(comp_path)
+        compiled_verified = verify_compiled_file(
+            comp_path,
+            target=getattr(args, "target", "python"),
+        )
 
     payload = summary.to_dict()
     payload["seed"] = int(args.seed)
@@ -222,19 +230,25 @@ def _cmd_compile(args: argparse.Namespace) -> int:
             max_total_complexity=cfg.max_total_complexity,
         )
     out_path = Path(args.out)
+    target_canon = normalize_compile_target(str(getattr(args, "target", "python")))
+    dyn_opt = bool(getattr(args, "dynamic_routing", False))
     artifact = compile_policy(
         ledger.anchor,
         ledger,
         config=cfg,
         output_path=out_path,
+        target=target_canon,
+        dynamic_routing=dyn_opt,
     )
-    self_test_ok = verify_compiled_file(out_path)
+    self_test_ok = verify_compiled_file(out_path, target=target_canon)
     if not self_test_ok:
         raise RuntimeError(f"Compiled policy self-test failed for {out_path}")
 
     payload = {
         "ok": True,
         "output_path": str(out_path),
+        "target": artifact.target,
+        "dynamic_routing": artifact.dynamic_routing,
         "sha256": artifact.sha256,
         "decay_lambda": cfg.decay_lambda,
         "active_delta_ids": list(artifact.active_delta_ids),
@@ -246,7 +260,8 @@ def _cmd_compile(args: argparse.Namespace) -> int:
     else:
         print(
             f"Compiled {len(artifact.active_delta_ids)} active deltas "
-            f"(lambda={cfg.decay_lambda}) -> {out_path} [sha256={artifact.sha256[:16]}...]"
+            f"(target={artifact.target}, dynamic={artifact.dynamic_routing}, "
+            f"lambda={cfg.decay_lambda}) -> {out_path} [sha256={artifact.sha256[:16]}...]"
         )
     return 0
 
@@ -415,6 +430,8 @@ def _cmd_llm_compare(args: argparse.Namespace) -> int:
         seed=int(args.seed),
         decay_lambda=float(args.decay_lambda),
         builder_mode=bmode,
+        max_pola_repairs=int(getattr(args, "pola_repairs", 0)),
+        candidates_per_step=int(getattr(args, "candidates", 1)),
         measure_direct_llm=not bool(args.skip_direct),
         direct_probes=int(args.direct_probes),
         compile_dir=compile_dir,
@@ -485,7 +502,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--compile-out",
         type=str,
         default=None,
-        help="Path to write standalone compiled Python policy.",
+        help="Path to write standalone compiled policy (.py, .h, or .mjs).",
+    )
+    p_run.add_argument(
+        "--target",
+        choices=("python", "py", "c99", "c", "js", "mjs"),
+        default="python",
+        help="Compilation target language for --compile-out (default: python).",
+    )
+    p_run.add_argument(
+        "--dynamic-routing",
+        action="store_true",
+        help="Embed live state-conditioned ContentPriorReader routing in compiled output.",
     )
     p_run.add_argument(
         "--llm-url",
@@ -518,6 +546,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="LLM synthesis mode: auto_delta (exact convex EMA wrapper) or raw_delta.",
     )
     p_run.add_argument(
+        "--pola-repairs",
+        type=int,
+        default=0,
+        help="Max benign static-lint self-repair retries per LLM candidate (default: 0).",
+    )
+    p_run.add_argument(
+        "--candidates",
+        type=int,
+        default=1,
+        help="Best-of-N public-probe tournament candidates per LLM step (default: 1).",
+    )
+    p_run.add_argument(
         "--enable-thinking",
         action="store_true",
         help="Enable reasoning <think> blocks on thinking-capable LLMs (disabled by default).",
@@ -534,10 +574,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_comp = sub.add_parser(
         "compile",
-        help="Compile a verified DeltaLedger into a zero-token standalone Python module.",
+        help="Compile a verified DeltaLedger into a zero-token .py, .h (C99), or .mjs artifact.",
     )
     p_comp.add_argument("--ledger", required=True, help="Path to saved DeltaLedger JSON.")
-    p_comp.add_argument("--out", required=True, help="Output .py path.")
+    p_comp.add_argument("--out", required=True, help="Output path (.py, .h, or .mjs).")
+    p_comp.add_argument(
+        "--target",
+        choices=("python", "py", "c99", "c", "js", "mjs"),
+        default="python",
+        help="Target language: python (default), c99, or js.",
+    )
+    p_comp.add_argument(
+        "--dynamic-routing",
+        action="store_true",
+        help="Embed live state-conditioned ContentPriorReader routing in compiled output.",
+    )
     p_comp.add_argument(
         "--decay-lambda",
         type=float,
@@ -607,6 +658,18 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("auto_delta", "raw_delta"),
         default="auto_delta",
         help="LLM synthesis mode: auto_delta (default) or raw_delta.",
+    )
+    p_lcmp.add_argument(
+        "--pola-repairs",
+        type=int,
+        default=0,
+        help="Max benign static-lint self-repair retries per LLM candidate (default: 0).",
+    )
+    p_lcmp.add_argument(
+        "--candidates",
+        type=int,
+        default=1,
+        help="Best-of-N public-probe tournament candidates per LLM step (default: 1).",
     )
     p_lcmp.add_argument(
         "--enable-thinking",

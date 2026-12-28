@@ -273,7 +273,7 @@ def test_openai_compatible_client_and_secret_scrubbing() -> None:
             measure_direct_llm=True,
             direct_probes=1,
         )
-        assert report["schema_version"] == "1.0.0"
+        assert report["schema_version"] == "1.1.0"
         assert report["builder_mode"] == "auto_delta"
         assert report["aggregate"]["with_loopback_hl"]["all_compiled_self_tests_passed"] is True
         assert report["aggregate"]["with_loopback_hl"]["runtime_llm_tokens"] == 0

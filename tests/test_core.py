@@ -164,7 +164,7 @@ def _evaluate_five_perturbations(
 
 
 def test_package_exports_and_version() -> None:
-    assert loopback_hl.__version__ == "1.0.0"
+    assert loopback_hl.__version__ == "1.1.0"
     assert (REPO_ROOT / "loopback_hl" / "py.typed").is_file()
     assert (REPO_ROOT / "loopback_hl" / "py.typed").stat().st_size == 0
 
@@ -191,7 +191,7 @@ def test_pyproject_zero_runtime_dependencies_and_mit_license() -> None:
         parsed = tomllib.loads(raw_toml)
         project = parsed["project"]
         assert project["name"] == "loopback-hl"
-        assert project["version"] == "1.0.0"
+        assert project["version"] == "1.1.0"
         assert project["license"] == "MIT"
         assert project["requires-python"] == ">=3.10"
         assert project["dependencies"] == []

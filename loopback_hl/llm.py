@@ -1,4 +1,4 @@
-"""Zero-dependency local & OpenAI-compatible LLM integration for loopback-hl (v1.0.0).
+"""Zero-dependency local & OpenAI-compatible LLM integration for loopback-hl (v1.1.0).
 
 Supports local runtimes (llama.cpp ``llama-server``, Ollama ``/v1/chat/completions``,
 vLLM, LM Studio) and hosted OpenAI-compatible endpoints using only Python's standard
@@ -8,7 +8,8 @@ Key capabilities:
 - :class:`OpenAICompatibleClient` with token/latency telemetry, optional reasoning-tag
   suppression (``enable_thinking=False`` for Qwen 3 / 3.5), and secret-scrubbed errors.
 - :class:`LLMBuilderAdapter` implementing :class:`~loopback_hl.harness.BuilderProtocol`
-  strictly over public :class:`~loopback_hl.harness.BuilderView` context (CAIS isolation).
+  strictly over public :class:`~loopback_hl.harness.BuilderView` context (CAIS isolation),
+  with optional benign POLA self-repair and Best-of-N public-probe tournaments.
 - :func:`run_naive_llm_overwrite` providing a fair **WITHOUT loopback-hl** coding-agent
   overwrite baseline (optimizing clean training score without anchor retention, Loopback
   decay, CAIS separation, or 5-class perturbation auditing).
@@ -51,7 +52,7 @@ from loopback_hl.harness import (
     POLAGate,
     SandboxExecutionError,
 )
-from loopback_hl.sandbox import ALLOWED_MATH_NAMES
+from loopback_hl.sandbox import ALLOWED_MATH_NAMES, DENIED_NAMES
 from loopback_hl.tasks import TASK_NAMES, TaskSpec, compile_trusted_policy, get_task
 
 BuilderMode = Literal["auto_delta", "raw_delta"]
@@ -69,6 +70,7 @@ __all__ = [
     "build_auto_delta_prompt",
     "build_builder_prompt",
     "build_naive_overwrite_prompt",
+    "build_pola_repair_prompt",
     "create_llm_client",
     "extract_python_code",
     "resolve_any_task",
@@ -754,6 +756,92 @@ def _call_llm_backend(
     raise TypeError("llm_client must provide complete/generate/chat or be callable")
 
 
+def _is_benign_repairable_pola_failure(source_code: str, reason: str) -> bool:
+    """Return True only for accidental syntax/lint errors, never security-escape attempts."""
+    if not reason:
+        return False
+    low_src = source_code.lower()
+    # Never auto-repair dunder probes or non-math imports so CAISHarness records REJECTED_POLA.
+    if "__" in source_code:
+        return False
+    if re.search(r"(?m)^\s*import\s+(?!math\b)[A-Za-z_]", source_code):
+        return False
+    if re.search(r"(?m)^\s*from\s+(?!math\b)[A-Za-z_.]+\s+import\b", source_code):
+        return False
+    for denied in DENIED_NAMES:
+        if re.search(rf"\b{re.escape(denied)}\s*\(", low_src):
+            return False
+    if ".format(" in low_src or ".format_map(" in low_src:
+        return False
+    return not (
+        "os." in low_src or "sys." in low_src or "subprocess" in low_src or "ctypes" in low_src
+    )
+
+
+def build_pola_repair_prompt(
+    view: BuilderView,
+    *,
+    failed_source: str,
+    lint_reason: str,
+    expected_fn: str = "policy",
+) -> str:
+    """Construct a compact public-only repair prompt for a benign static POLA/syntax error."""
+    c = view.contract
+    return "\n".join(
+        [
+            f"Task: {view.task_name} (obs_dim={c.obs_dim}, action_dim={c.action_dim})",
+            f"Your previous Python candidate for `def {expected_fn}(obs):` failed static lint:",
+            f"Error: {lint_reason}",
+            "Previous code:",
+            "```python",
+            failed_source.strip(),
+            "```",
+            "",
+            "Fix ONLY the syntax/lint issue and output ONE complete, valid ```python ... ``` "
+            f"block defining `def {expected_fn}(obs):` returning {c.action_dim} finite floats. "
+            "Rules: NO leading-underscore variables (rename `_x` to `x`), NO imports, NO comments.",
+        ]
+    )
+
+
+def _score_public_probe_candidate(
+    probe_outputs: Sequence[tuple[float, ...]],
+    contract: TaskContract,
+    cyclomatic_complexity: int,
+) -> float:
+    """Rank POLA-passing candidates purely on public probes (zero private seed access)."""
+    if not probe_outputs:
+        return -1.0
+    n_probes = len(probe_outputs)
+    act_dim = contract.action_dim
+    high_abs = max(1e-6, abs(contract.action_high), abs(contract.action_low))
+    coord_stds: list[float] = []
+    saturated_fracs: list[float] = []
+    for coord in range(act_dim):
+        vals = [row[coord] for row in probe_outputs]
+        mean = math.fsum(vals) / n_probes
+        var = math.fsum((v - mean) ** 2 for v in vals) / n_probes
+        coord_stds.append(math.tanh(math.sqrt(var) / high_abs))
+        sat_count = sum(1 for v in vals if v <= contract.action_low or v >= contract.action_high)
+        saturated_fracs.append(sat_count / n_probes)
+    responsiveness = math.fsum(coord_stds) / act_dim
+    sat_weight = 0.90 if contract.output_mode == "continuous" else 0.25
+    saturation_penalty = sat_weight * (math.fsum(saturated_fracs) / act_dim)
+    complexity_penalty = 0.01 * max(0, cyclomatic_complexity - 1)
+    return float(responsiveness - saturation_penalty - complexity_penalty)
+
+
+def _infer_fn_name(source: str, default_fn: str) -> str:
+    if f"def {default_fn}(" in source:
+        return default_fn
+    match = re.search(
+        r"^\s*def\s+([A-Za-z][A-Za-z0-9_]*)\s*\(",
+        source,
+        flags=re.MULTILINE,
+    )
+    return match.group(1) if match else default_fn
+
+
 class LLMBuilderAdapter:
     """CAIS :class:`~loopback_hl.harness.BuilderProtocol` adapter for real LLMs.
 
@@ -762,6 +850,11 @@ class LLMBuilderAdapter:
       and :func:`synthesize_auto_delta` automatically wraps each POLA-valid candidate into
       an exact convex EMA residual ``def delta(obs):`` over the immutable Loopback ledger.
     - ``"raw_delta"``: the LLM writes raw residual functions ``def delta(obs):`` directly.
+
+    Optional small-model boosters (strictly public-only, CAIS-compliant):
+    - ``max_pola_repairs``: retry benign syntax/EOF/underscore lint errors up to K times
+      while never auto-repairing security-escape payloads (``import os``, dunders, etc.).
+    - ``candidates_per_step``: Best-of-N tournament ranked solely on public ``probe_observations``.
     """
 
     def __init__(
@@ -772,14 +865,26 @@ class LLMBuilderAdapter:
         mode: BuilderMode = "auto_delta",
         decay_lambda: float = 0.75,
         retry_temperature: float = 0.35,
+        max_pola_repairs: int = 0,
+        candidates_per_step: int = 1,
+        tournament_temperature: float = 0.35,
+        public_scorer: Callable[[Sequence[tuple[float, ...]], BuilderView], float] | None = None,
     ) -> None:
         if mode not in ("auto_delta", "raw_delta"):
             raise ValueError(f"mode must be 'auto_delta' or 'raw_delta', got {mode!r}")
+        if isinstance(max_pola_repairs, bool) or max_pola_repairs < 0:
+            raise ValueError(f"max_pola_repairs must be >= 0, got {max_pola_repairs!r}")
+        if isinstance(candidates_per_step, bool) or candidates_per_step < 1:
+            raise ValueError(f"candidates_per_step must be >= 1, got {candidates_per_step!r}")
         self._client = llm_client
         self._entrypoint = entrypoint if entrypoint else "delta"
         self._mode: BuilderMode = mode
         self._decay_lambda = float(decay_lambda)
         self._retry_temperature = float(retry_temperature)
+        self._max_pola_repairs = int(max_pola_repairs)
+        self._candidates_per_step = int(candidates_per_step)
+        self._tournament_temperature = float(tournament_temperature)
+        self._public_scorer = public_scorer
         self._gate = POLAGate()
         self._prior_attempts: list[tuple[int, str, str]] = []
         self._last_accepted_candidate: str = ""
@@ -789,6 +894,124 @@ class LLMBuilderAdapter:
     @property
     def mode(self) -> BuilderMode:
         return self._mode
+
+    def _generate_and_repair(
+        self,
+        view: BuilderView,
+        prompt: str,
+        *,
+        expected_fn: str,
+        call_seed: int,
+        temperature: float,
+    ) -> tuple[str, str, str, int, int]:
+        raw = _call_llm_backend(self._client, prompt, step=call_seed, temperature=temperature)
+        source = extract_python_code(raw, expected_fn=expected_fn)
+        if not source:
+            zeros = [0.0] * view.contract.action_dim
+            source = f"def {expected_fn}(obs):\n    return {zeros!r}\n"
+        fn_name = _infer_fn_name(source, expected_fn)
+        check_src = _normalize_benign_math_imports(source) if self._mode == "auto_delta" else source
+        lint_note = self._gate.validate_static(check_src, fn_name=fn_name).rejection_reason or ""
+        repairs_used = 0
+        while (
+            lint_note
+            and repairs_used < self._max_pola_repairs
+            and _is_benign_repairable_pola_failure(source, lint_note)
+        ):
+            repair_prompt = build_pola_repair_prompt(
+                view,
+                failed_source=source,
+                lint_reason=lint_note,
+                expected_fn=expected_fn,
+            )
+            rep_raw = _call_llm_backend(
+                self._client,
+                repair_prompt,
+                step=call_seed + 1000 + repairs_used,
+                temperature=min(0.4, max(0.0, temperature)),
+            )
+            repairs_used += 1
+            repaired_src = extract_python_code(rep_raw, expected_fn=expected_fn)
+            if not repaired_src:
+                break
+            source = repaired_src
+            raw = rep_raw
+            fn_name = _infer_fn_name(source, expected_fn)
+            check_src = (
+                _normalize_benign_math_imports(source) if self._mode == "auto_delta" else source
+            )
+            lint_note = (
+                self._gate.validate_static(check_src, fn_name=fn_name).rejection_reason or ""
+            )
+        return source, fn_name, lint_note, len(raw), repairs_used
+
+    def _select_candidate(
+        self,
+        view: BuilderView,
+        prompt: str,
+        *,
+        expected_fn: str,
+        base_temp: float,
+    ) -> tuple[str, str, str, int, int, int]:
+        total_repairs = 0
+        best_passing: tuple[float, str, str, str, int] | None = None
+        first_cand: tuple[str, str, str, int] | None = None
+
+        for cand_idx in range(self._candidates_per_step):
+            cand_temp = base_temp if cand_idx == 0 else self._tournament_temperature
+            cand_seed = view.step * 100 + cand_idx
+            source, fn_name, lint_note, raw_chars, repairs_used = self._generate_and_repair(
+                view,
+                prompt,
+                expected_fn=expected_fn,
+                call_seed=cand_seed,
+                temperature=cand_temp,
+            )
+            total_repairs += repairs_used
+            if first_cand is None:
+                first_cand = (source, fn_name, lint_note, raw_chars)
+
+            if self._candidates_per_step == 1:
+                return source, fn_name, lint_note, raw_chars, total_repairs, 1
+
+            # Rank passing candidates strictly on public probe_observations (zero private seeds).
+            eval_src = (
+                _normalize_benign_math_imports(source) if self._mode == "auto_delta" else source
+            )
+            if not lint_note:
+                probe_res = self._gate.validate_and_probe(
+                    DeltaProposal(source_code=eval_src, fn_name=fn_name),
+                    view.contract,
+                    view.probe_observations,
+                )
+                if probe_res.passed:
+                    if self._public_scorer is not None:
+                        score = float(self._public_scorer(probe_res.probe_outputs, view))
+                    else:
+                        score = _score_public_probe_candidate(
+                            probe_res.probe_outputs,
+                            view.contract,
+                            probe_res.cyclomatic_complexity,
+                        )
+                    if best_passing is None or score > best_passing[0]:
+                        best_passing = (score, source, fn_name, lint_note, raw_chars)
+
+        if best_passing is not None:
+            _score, src, fn_n, lint_n, r_chars = best_passing
+            return src, fn_n, lint_n, r_chars, total_repairs, self._candidates_per_step
+        assert_fallback = first_cand
+        if assert_fallback is None:
+            zeros = [0.0] * view.contract.action_dim
+            return (
+                f"def {expected_fn}(obs):\n    return {zeros!r}\n",
+                expected_fn,
+                "",
+                0,
+                total_repairs,
+                self._candidates_per_step,
+            )
+        src, fn_n, lint_n, r_chars = assert_fallback
+        return src, fn_n, lint_n, r_chars, total_repairs, self._candidates_per_step
 
     def propose_delta(self, view: BuilderView) -> DeltaProposal:
         if (
@@ -809,24 +1032,19 @@ class LLMBuilderAdapter:
                 last_accepted_candidate=self._last_accepted_candidate,
                 prior_attempts=self._prior_attempts,
             )
-            raw = _call_llm_backend(self._client, prompt, step=view.step, temperature=temp)
-            candidate_src = extract_python_code(raw, expected_fn="policy")
-            if not candidate_src:
-                candidate_src = (
-                    f"def policy(obs):\n    return {[0.0] * view.contract.action_dim!r}\n"
-                )
-            cand_fn = "policy"
-            if "def policy(" not in candidate_src:
-                match = re.search(
-                    r"^\s*def\s+([A-Za-z][A-Za-z0-9_]*)\s*\(",
-                    candidate_src,
-                    flags=re.MULTILINE,
-                )
-                if match:
-                    cand_fn = match.group(1)
-
-            static_check = self._gate.validate_static(candidate_src, fn_name=cand_fn)
-            lint_note = static_check.rejection_reason or ""
+            (
+                candidate_src,
+                cand_fn,
+                lint_note,
+                raw_chars,
+                repairs_used,
+                cands_eval,
+            ) = self._select_candidate(
+                view,
+                prompt,
+                expected_fn="policy",
+                base_temp=temp,
+            )
             self._prior_attempts.append((view.step, candidate_src, lint_note))
             self._last_proposed_candidate = candidate_src
 
@@ -849,7 +1067,9 @@ class LLMBuilderAdapter:
                     "fn_name": final_fn,
                     "candidate_source": candidate_src,
                     "source_code": delta_src,
-                    "raw_response_chars": len(raw),
+                    "raw_response_chars": raw_chars,
+                    "repairs_attempted": repairs_used,
+                    "candidates_evaluated": cands_eval,
                 }
             )
             return DeltaProposal(
@@ -859,25 +1079,12 @@ class LLMBuilderAdapter:
             )
 
         prompt = build_builder_prompt(view, prior_attempts=self._prior_attempts)
-        raw = _call_llm_backend(self._client, prompt, step=view.step, temperature=temp)
-        source = extract_python_code(raw, expected_fn=self._entrypoint)
-        if not source:
-            source = (
-                f"def {self._entrypoint}(obs):\n"
-                f"    return {[0.0] * view.contract.action_dim!r}\n"
-            )
-        fn_name = self._entrypoint
-        if f"def {fn_name}(" not in source:
-            match = re.search(
-                r"^\s*def\s+([A-Za-z][A-Za-z0-9_]*)\s*\(",
-                source,
-                flags=re.MULTILINE,
-            )
-            if match:
-                fn_name = match.group(1)
-
-        static_check = self._gate.validate_static(source, fn_name=fn_name)
-        lint_note = static_check.rejection_reason or ""
+        source, fn_name, lint_note, raw_chars, repairs_used, cands_eval = self._select_candidate(
+            view,
+            prompt,
+            expected_fn=self._entrypoint,
+            base_temp=temp,
+        )
         self._prior_attempts.append((view.step, source, lint_note))
         self.proposed_sources.append(
             {
@@ -885,7 +1092,9 @@ class LLMBuilderAdapter:
                 "mode": "raw_delta",
                 "fn_name": fn_name,
                 "source_code": source,
-                "raw_response_chars": len(raw),
+                "raw_response_chars": raw_chars,
+                "repairs_attempted": repairs_used,
+                "candidates_evaluated": cands_eval,
             }
         )
         return DeltaProposal(
@@ -1245,6 +1454,8 @@ def run_llm_head_to_head(
     seed: int = 0,
     decay_lambda: float = 0.75,
     builder_mode: BuilderMode = "auto_delta",
+    max_pola_repairs: int = 0,
+    candidates_per_step: int = 1,
     measure_direct_llm: bool = True,
     direct_probes: int = 2,
     compile_dir: Path | None = None,
@@ -1277,6 +1488,8 @@ def run_llm_head_to_head(
             llm_client,
             mode=builder_mode,
             decay_lambda=float(decay_lambda),
+            max_pola_repairs=int(max_pola_repairs),
+            candidates_per_step=int(candidates_per_step),
         )
         summary = harness.run(adapter, steps=steps)
         with_telemetry = llm_client.telemetry_summary()
@@ -1405,7 +1618,7 @@ def run_llm_head_to_head(
     mean_direct_ms = (sum(direct_lats) / len(direct_lats)) if direct_lats else None
 
     return {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "model": llm_client.model,
         "builder_mode": builder_mode,
         "steps_per_task": steps,

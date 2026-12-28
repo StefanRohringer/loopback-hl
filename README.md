@@ -2,7 +2,8 @@
 
 > **Stop patching heuristics blindly.** **`loopback-hl`** combines **Loopback residual decay**, **Heuristic Learning**, and **CAIS role-separated harnesses** to compile brittle agent loops into verified, zero-token Python code that survives sensor noise, sticky actions, and distribution shift.
 
-[![Release: v1.0.0](https://img.shields.io/badge/Release-v1.0.0-6366F1.svg)](https://github.com/StefanRohringer/loopback-hl/releases/tag/v1.0.0)
+[![Release: v1.1.0](https://img.shields.io/badge/Release-v1.1.0-6366F1.svg)](https://github.com/StefanRohringer/loopback-hl/releases/tag/v1.1.0)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-F59E0B.svg)](https://stefanrohringer.github.io/loopback-hl/)
 [![CI](https://github.com/StefanRohringer/loopback-hl/actions/workflows/ci.yml/badge.svg)](https://github.com/StefanRohringer/loopback-hl/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0EA5E9.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB.svg)](pyproject.toml)
@@ -111,12 +112,12 @@ All results below are reproducibly generated via `python3 -m loopback_hl benchma
 
 ---
 
-## Live Local LLM Evaluation (`v1.0.0` — `Qwen3.5-9B-Q4_K_M` Auto-Delta)
+## Live Local LLM Evaluation (`v1.1.0` — `Qwen3.5-9B-Q4_K_M` Auto-Delta)
 
-`loopback-hl` v1.0.0 includes a zero-dependency OpenAI-compatible / local LLM backend ([`loopback_hl/llm.py`](loopback_hl/llm.py)) supporting **Ollama**, **llama.cpp `llama-server`**, **vLLM**, and **LM Studio** out of the box (including `<think>...</think>` stripping, AST-verified benign `math` normalization, and secret-scrubbed errors).
+`loopback-hl` v1.1.0 includes a zero-dependency OpenAI-compatible / local LLM backend ([`loopback_hl/llm.py`](loopback_hl/llm.py)) supporting **Ollama**, **llama.cpp `llama-server`**, **vLLM**, and **LM Studio** out of the box (including `<think>...</think>` stripping, AST-verified benign `math` normalization, and secret-scrubbed errors).
 
 ### Auto-Delta Mode (`--builder-mode auto_delta`)
-Small open-weights models struggle when asked to hand-craft scaled residual corrections $\delta_i(x)$ on top of an existing ledger. In **Auto-Delta mode** (default in v1.0.0), the LLM writes a normal full Python policy `def policy(obs):`, and `synthesize_auto_delta()` automatically wraps verified POLA-compliant code into an exact **convex exponential moving average (EMA)** Loopback residual:
+Small open-weights models struggle when asked to hand-craft scaled residual corrections $\delta_i(x)$ on top of an existing ledger. In **Auto-Delta mode** (default in v1.1.0), the LLM writes a normal full Python policy `def policy(obs):`, and `synthesize_auto_delta()` automatically wraps verified POLA-compliant code into an exact **convex exponential moving average (EMA)** Loopback residual:
 
 $$h_k(x) = \lambda^k\,\text{cand}_0(x) + \sum_{i=1}^{k} (1 - \lambda)\,\lambda^{k-i}\,\text{cand}_i(x), \qquad \sum \text{weights} \equiv 1.0.$$
 
@@ -139,6 +140,26 @@ Using **`Qwen3.5-9B-Q4_K_M.gguf`** (4-bit quantized, [Apache-2.0](https://www.ap
 
 ---
 
+## What's New in `v1.1.0`
+
+1. **5-Line Custom & Gymnasium/Gym Adapter ([`loopback_hl/adapters.py`](loopback_hl/adapters.py)):** Bring any Python simulator or duck-typed **Gymnasium** (5-tuple) / classic **Gym** (4-tuple) environment into CAIS synthesis and 5-class robustness auditing with zero extra dependencies via `wrap_step_env()` and `make_custom_task()`. Run `python3 examples/with_custom_gym_env.py` for an offline end-to-end demo (`mini_cart_balance`: robustness **`0.7494` → `0.9478`**).
+2. **Multi-Target Zero-Token Native Compiler + State-Conditioned Dynamic Routing ([`loopback_hl/targets.py`](loopback_hl/targets.py), [`loopback_hl/compiler.py`](loopback_hl/compiler.py)):** Compile verified ledgers with `--target python|c99|js` and optional `--dynamic-routing` into standalone `.py`, zero-`malloc` **ANSI C99** `.h` (passes `gcc -std=c99 -pedantic -O3 -Wall -Wextra -Werror`), or zero-dependency **ES module** `.mjs`. Dynamic routing projects live observations onto the bounded content-prior softmax reader while strictly conserving total residual mass $\sum_i c_{s,i}(x) \equiv B_s$ and keeping quantized cliffs (`161.0` vs. `162.0`) invariant.
+3. **Benign POLA Self-Repair & Best-of-$N$ Public-Probe Tournament ([`loopback_hl/llm.py`](loopback_hl/llm.py)):** Enable `--pola-repairs 2 --candidates 3` on `run` and `llm-compare` to repair harmless syntax truncations or forbidden `_tmp` helper names and pick the strongest candidate on public probes only — **never** auto-repairing security escapes (`import os`, `os.environ`, dunder escapes stay hard-blocked with `REJECTED_POLA`).
+4. **Interactive Browser Live Lab ([`docs/index.html`](docs/index.html)):** Try the corridor & 10-D lander physics simulator, live POLA L1/L2 checker, and real Python / C99 / JS compiled-output inspector directly in your browser at **[stefanrohringer.github.io/loopback-hl](https://stefanrohringer.github.io/loopback-hl/)** (100% self-contained, zero CDNs).
+
+### Multi-Target Compiled Runtime Latency (4-Task Mean, `0` Runtime Tokens)
+
+| Target / Execution Mode | 4-Task Mean Latency | Relative Speed vs. Direct Qwen 3.5 9B (`15.91 s`) | Runtime Dependencies |
+| :--- | :---: | :---: | :--- |
+| **ANSI C99 Header (`-O3`, zero `malloc`)** | **`24.6 ns` (`0.025 µs`)** | **`~646,000,000×` faster** | `libm` only (`-lm`) |
+| **JavaScript ES Module (Node.js v22)** | **`0.86 µs` (`860 ns`)** | **`~18,500,000×` faster** | None (pure ESM) |
+| **Isolated Python (`python3 -I -S -B`)** | **`13.8 µs`** | **`~1,150,000×` faster** | None (pure stdlib) |
+| **Direct Local Qwen 3.5 9B (`Q4_K_M`)** | `15.91 s` | `1×` (baseline) | Local GGUF inference server |
+
+*Measured across `quantized_corridor` (`45.2 ns` C99 / `798.4 ns` JS / `13.38 µs` Py), `sticky_navigation` (`40.3 ns` / `996.3 ns` / `16.96 µs`), `regime_stabilizer` (`5.5 ns` / `778.5 ns` / `10.14 µs`), and `sensor_fusion_lander` (`7.5 ns` / `867.6 ns` / `14.53 µs`) with both static and `--dynamic-routing` self-tests verified.*
+
+---
+
 ## Quickstart
 
 ### Installation (Zero Runtime Dependencies)
@@ -146,7 +167,7 @@ Using **`Qwen3.5-9B-Q4_K_M.gguf`** (4-bit quantized, [Apache-2.0](https://www.ap
 ```bash
 pip install -e .
 python3 -m loopback_hl --version
-# loopback-hl 1.0.0
+# loopback-hl 1.1.0
 ```
 
 ### 1. Run the Offline CAIS Synthesis Pipeline & Compile a Zero-Token Policy
@@ -228,7 +249,7 @@ Full license provenance, [**CC BY 4.0**](https://creativecommons.org/licenses/by
   author  = {Rohringer, Stefan},
   title   = {{loopback-hl}: Loopback Residual Decay, Heuristic Learning, and {CAIS} Role-Separated Harnesses for Verified Zero-Token Policies},
   year    = {2026},
-  version = {1.0.0},
+  version = {1.1.0},
   url     = {https://github.com/StefanRohringer/loopback-hl},
   license = {MIT}
 }

@@ -1,4 +1,4 @@
-"""Complex custom control benchmarks demonstrating loopback-hl on harder domains (v1.0.0).
+"""Complex custom control benchmarks demonstrating loopback-hl on harder domains (v1.1.0).
 
 Provides :func:`make_sensor_fusion_lander_task` — a 10-dimensional nonlinear 2D rocket
 precision landing environment combining:

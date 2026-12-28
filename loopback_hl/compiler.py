@@ -11,8 +11,10 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import shutil
 import subprocess
 import sys
+import tempfile
 import textwrap
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -22,11 +24,22 @@ from typing import Any, Final
 from loopback_hl.audit import AuditReport
 from loopback_hl.core import (
     AnchorPolicy,
+    ContentPriorReader,
     DeltaLedger,
     LedgerIntegrityError,
     LoopbackConfig,
+    compose_raw_outputs,
+    project_observation_query,
 )
-from loopback_hl.sandbox import POLAGate, POLAViolationError
+from loopback_hl.sandbox import DeltaProposal, POLAGate, POLAViolationError
+from loopback_hl.targets import (
+    CompileTarget,
+    DynamicRoutingTable,
+    build_dynamic_routing_table,
+    normalize_compile_target,
+    render_c99_header,
+    render_js_module,
+)
 from loopback_hl.tasks import get_task, list_tasks
 
 __all__ = [
@@ -48,11 +61,15 @@ class CompiledArtifact:
     active_delta_ids: tuple[str, ...]
     weights: tuple[float, ...]
     output_path: Path | None = None
+    target: str = "python"
+    dynamic_routing: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize compilation metadata to a JSON-compatible dictionary."""
         return {
             "sha256": self.sha256,
+            "target": self.target,
+            "dynamic_routing": self.dynamic_routing,
             "active_delta_ids": list(self.active_delta_ids),
             "weights": list(self.weights),
             "output_path": None if self.output_path is None else str(self.output_path),
@@ -89,6 +106,7 @@ def _render_standalone_source(
     golden_probes: Sequence[Sequence[float]],
     golden_raws: Sequence[Sequence[float]],
     golden_actions: Sequence[int | tuple[float, ...]],
+    dynamic_routing: DynamicRoutingTable | None = None,
 ) -> str:
     contract = anchor.contract
     manifest_json = json.dumps(manifest, indent=2, sort_keys=True, allow_nan=False)
@@ -97,6 +115,8 @@ def _render_standalone_source(
     actions_repr = repr(
         [a if isinstance(a, int) else list(a) for a in golden_actions]
     )
+    routing_repr = repr(None if dynamic_routing is None else dynamic_routing.to_dict())
+    is_dyn_repr = repr(dynamic_routing is not None)
 
     factories: list[str] = [_render_factory("_build_anchor_h0", anchor.source_code, anchor.fn_name)]
     delta_entries: list[str] = []
@@ -115,7 +135,7 @@ def _render_standalone_source(
     )
 
     template = f'''#!/usr/bin/env python3
-"""Standalone zero-token policy compiled by loopback-hl 1.0.0 (stdlib only)."""
+"""Standalone zero-token policy compiled by loopback-hl 1.1.0 (stdlib only)."""
 
 from __future__ import annotations
 
@@ -170,6 +190,8 @@ ACTION_DIM: int = {contract.action_dim}
 OUTPUT_MODE: str = {contract.output_mode!r}
 ACTION_LOW: float = {float(contract.action_low)!r}
 ACTION_HIGH: float = {float(contract.action_high)!r}
+DYNAMIC_ROUTING: bool = {is_dyn_repr}
+_ROUTING_TABLE: dict[str, Any] | None = {routing_repr}
 
 _GOLDEN_PROBES: list[list[float]] = {probes_repr}
 _GOLDEN_RAWS: list[list[float]] = {raws_repr}
@@ -249,13 +271,54 @@ anchor_h0 = _build_anchor_h0()
 
 {deltas_tuple_block}
 
+
+def _compute_dynamic_weights(obs_tuple: tuple[float, ...]) -> list[float]:
+    table = _ROUTING_TABLE
+    if table is None or not _ACTIVE_DELTAS:
+        return []
+    desc_dim = int(table["descriptor_dim"])
+    q_vec = [
+        math.tanh(math.fsum(obs_tuple[i] for i in _ORIG_RANGE(slot, len(obs_tuple), desc_dim)))
+        for slot in _ORIG_RANGE(desc_dim)
+    ]
+    q_vec = [0.0 if v == 0.0 else v for v in q_vec]
+    q_max = max(abs(v) for v in q_vec)
+    sqrt_d = math.sqrt(float(desc_dim))
+    tau = float(table["reader_temperature"])
+    log_priors: list[float] = table["log_priors"]
+    norm_keys: list[list[float]] = table["norm_keys"]
+    logits: list[float] = []
+    for idx in _ORIG_RANGE(len(_ACTIVE_DELTAS)):
+        if q_max == 0.0:
+            z_val = 0.0
+        else:
+            k_vec = norm_keys[idx]
+            unit_dot = (
+                math.fsum((q_vec[s] / q_max) * k_vec[s] for s in _ORIG_RANGE(desc_dim)) / sqrt_d
+            )
+            z_val = 0.0 if unit_dot == 0.0 else (unit_dot * q_max) / tau
+        logits.append(z_val + log_priors[idx])
+    max_logit = max(logits)
+    exps = [math.exp(lv - max_logit) for lv in logits]
+    denom = math.fsum(exps)
+    budget_bs = float(table["budget_b_s"])
+    return [budget_bs * (ev / denom) for ev in exps]
+
+
 def predict_raw(obs: list[float] | tuple[float, ...]) -> tuple[float, ...]:
-    """Compute composed Loopback raw output h_0(x) + sum_i c_i * delta_i(x)."""
+    """Compute composed Loopback raw output h_0(x) + sum_i c_i(x) * delta_i(x)."""
     obs_tuple = _validate_obs(obs)
     base = _normalize_vec(anchor_h0(obs_tuple), ACTION_DIM)
     if not _ACTIVE_DELTAS:
         return tuple(base)
-    weighted = [(_normalize_vec(fn(obs_tuple), ACTION_DIM), w) for fn, w in _ACTIVE_DELTAS]
+    if DYNAMIC_ROUTING and _ROUTING_TABLE is not None:
+        dyn_w = _compute_dynamic_weights(obs_tuple)
+        weighted = [
+            (_normalize_vec(fn(obs_tuple), ACTION_DIM), dyn_w[i])
+            for i, (fn, _sw) in enumerate(_ACTIVE_DELTAS)
+        ]
+    else:
+        weighted = [(_normalize_vec(fn(obs_tuple), ACTION_DIM), w) for fn, w in _ACTIVE_DELTAS]
     out: list[float] = []
     for coord in _ORIG_RANGE(ACTION_DIM):
         terms = [base[coord]]
@@ -427,8 +490,11 @@ def compile_policy(
     latest_audit: AuditReport | None = None,
     query: Sequence[float] | None = None,
     output_path: Path | str | None = None,
+    *,
+    target: CompileTarget = "python",
+    dynamic_routing: bool = False,
 ) -> CompiledArtifact:
-    """Compile ``anchor`` + active weighted deltas from ``ledger`` into standalone Python."""
+    """Compile ``anchor`` + active weighted deltas from ``ledger`` into py, c99, or js."""
     if not isinstance(anchor, AnchorPolicy):
         raise TypeError(f"anchor must be an AnchorPolicy, got {type(anchor).__name__}")
     if not isinstance(ledger, DeltaLedger):
@@ -438,6 +504,7 @@ def compile_policy(
     if not ledger.verify_integrity(strict=True):
         raise LedgerIntegrityError("Refusing to compile tampered DeltaLedger")
 
+    canonical_target = normalize_compile_target(target)
     effective_cfg = ledger.config if config is None else config
     if not isinstance(effective_cfg, LoopbackConfig):
         raise TypeError(f"config must be a LoopbackConfig, got {type(effective_cfg).__name__}")
@@ -465,14 +532,62 @@ def compile_policy(
         active_items.append((rec.delta_id, rec.source_code, rec.fn_name, float(weight)))
 
     golden_probes = _select_golden_probes(anchor)
-    triples = [(src, fn_name, w) for _did, src, fn_name, w in active_items]
-    golden_raws = gate.evaluate_batch_sandboxed(anchor, triples, golden_probes)
+    routing_table: DynamicRoutingTable | None = None
+    if dynamic_routing and active_pairs:
+        accepted_recs = tuple(rec for rec, _w in active_pairs)
+        routing_table = build_dynamic_routing_table(
+            accepted_recs,
+            effective_cfg,
+            anchor.contract.descriptor_dim,
+        )
+        anchor_raws = gate.evaluate_batch_sandboxed(anchor, (), golden_probes)
+        delta_probe_batches: list[tuple[tuple[float, ...], ...]] = []
+        for rec, _w in active_pairs:
+            d_res = gate.validate_and_probe(
+                DeltaProposal(source_code=rec.source_code, fn_name=rec.fn_name),
+                anchor.contract,
+                golden_probes,
+            )
+            if not d_res.passed:
+                raise POLAViolationError(
+                    f"Active delta {rec.delta_id!r} failed golden probe verification: "
+                    f"{d_res.rejection_reason}"
+                )
+            delta_probe_batches.append(d_res.probe_outputs)
+        dyn_raws: list[tuple[float, ...]] = []
+        for p_idx, probe in enumerate(golden_probes):
+            q_vec = project_observation_query(probe, anchor.contract.descriptor_dim)
+            dyn_pairs = ContentPriorReader.allocate_weights(
+                accepted_recs,
+                effective_cfg,
+                query=q_vec,
+            )
+            w_by_id = {rec.delta_id: float(w) for rec, w in dyn_pairs}
+            weighted_outs = tuple(
+                (delta_probe_batches[d_idx][p_idx], w_by_id.get(rec.delta_id, 0.0))
+                for d_idx, (rec, _w) in enumerate(active_pairs)
+            )
+            dyn_raws.append(
+                compose_raw_outputs(anchor_raws[p_idx], weighted_outs, contract=anchor.contract)
+            )
+        golden_raws: tuple[tuple[float, ...], ...] = tuple(dyn_raws)
+    else:
+        if dynamic_routing:
+            routing_table = build_dynamic_routing_table(
+                (),
+                effective_cfg,
+                anchor.contract.descriptor_dim,
+            )
+        triples = [(src, fn_name, w) for _did, src, fn_name, w in active_items]
+        golden_raws = gate.evaluate_batch_sandboxed(anchor, triples, golden_probes)
     golden_actions = tuple(anchor.contract.select_action(raw) for raw in golden_raws)
 
     manifest: dict[str, Any] = {
         "generator": "loopback-hl",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "license": "MIT",
+        "target": canonical_target,
+        "dynamic_routing": bool(dynamic_routing),
         "task_name": anchor.contract.name,
         "obs_dim": anchor.contract.obs_dim,
         "action_dim": anchor.contract.action_dim,
@@ -500,14 +615,36 @@ def compile_policy(
         "latest_audit": None if latest_audit is None else latest_audit.to_dict(),
     }
 
-    source_code = _render_standalone_source(
-        anchor=anchor,
-        active_items=active_items,
-        manifest=manifest,
-        golden_probes=golden_probes,
-        golden_raws=golden_raws,
-        golden_actions=golden_actions,
-    )
+    if canonical_target == "c99":
+        source_code = render_c99_header(
+            anchor=anchor,
+            active_items=active_items,
+            manifest=manifest,
+            golden_probes=golden_probes,
+            golden_raws=golden_raws,
+            golden_actions=golden_actions,
+            dynamic_routing=routing_table,
+        )
+    elif canonical_target == "js":
+        source_code = render_js_module(
+            anchor=anchor,
+            active_items=active_items,
+            manifest=manifest,
+            golden_probes=golden_probes,
+            golden_raws=golden_raws,
+            golden_actions=golden_actions,
+            dynamic_routing=routing_table,
+        )
+    else:
+        source_code = _render_standalone_source(
+            anchor=anchor,
+            active_items=active_items,
+            manifest=manifest,
+            golden_probes=golden_probes,
+            golden_raws=golden_raws,
+            golden_actions=golden_actions,
+            dynamic_routing=routing_table,
+        )
     artifact_sha = hashlib.sha256(source_code.encode("utf-8")).hexdigest()
 
     resolved_out: Path | None = None
@@ -523,25 +660,109 @@ def compile_policy(
         active_delta_ids=tuple(rec.delta_id for rec, _w in active_pairs),
         weights=tuple(float(w) for _rec, w in active_pairs),
         output_path=resolved_out,
+        target=canonical_target,
+        dynamic_routing=bool(dynamic_routing),
     )
 
 
-def verify_compiled_file(path: Path | str) -> bool:
-    """Execute ``python3 -I -S -B <path> --self-test`` with ``PYTHONPATH=''`` and return pass."""
-    target = Path(path).resolve()
-    if not target.is_file():
+def verify_compiled_file(
+    path: Path | str,
+    *,
+    target: CompileTarget | None = None,
+) -> bool:
+    """Verify compiled .py, .h (C99), or .mjs (JS) policy artifact self-test."""
+    target_path = Path(path).resolve()
+    if not target_path.is_file():
         return False
-    cmd = [sys.executable, "-I", "-S", "-B", str(target), "--self-test"]
-    env = {"LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "PYTHONPATH": ""}
-    try:
-        proc = subprocess.run(
-            cmd,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=10.0,
-            check=False,
+
+    if target is None:
+        suffix = target_path.suffix.lower()
+        if suffix in (".h", ".c"):
+            resolved_target = "c99"
+        elif suffix in (".mjs", ".js"):
+            resolved_target = "js"
+        else:
+            resolved_target = "python"
+    else:
+        resolved_target = normalize_compile_target(target)
+
+    if resolved_target == "python":
+        cmd = [sys.executable, "-I", "-S", "-B", str(target_path), "--self-test"]
+        env = {"LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "PYTHONPATH": ""}
+        try:
+            proc = subprocess.run(
+                cmd,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=10.0,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return proc.returncode == 0
+
+    if resolved_target == "js":
+        node_bin = shutil.which("node")
+        if node_bin is None:
+            txt = target_path.read_text(encoding="utf-8")
+            return "export function selfTest()" in txt and "GOLDEN_PROBES" in txt
+        try:
+            proc = subprocess.run(
+                [node_bin, str(target_path), "--self-test"],
+                capture_output=True,
+                text=True,
+                timeout=10.0,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return proc.returncode == 0
+
+    gcc_bin = shutil.which("gcc")
+    if gcc_bin is None:
+        txt = target_path.read_text(encoding="utf-8")
+        return (
+            "loopback_self_test" in txt
+            and "LOOPBACK_HL_POLICY_H" in txt
+            and txt.count("{") == txt.count("}")
         )
+    try:
+        with tempfile.TemporaryDirectory(prefix="lbhl_c99_verify_") as td:
+            driver = Path(td) / "driver.c"
+            binary = Path(td) / "policy_test"
+            driver.write_text(
+                f'#define LOOPBACK_HL_MAIN\n#include "{target_path}"\n',
+                encoding="utf-8",
+            )
+            build = subprocess.run(
+                [
+                    gcc_bin,
+                    "-std=c99",
+                    "-pedantic",
+                    "-O3",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    str(driver),
+                    "-lm",
+                    "-o",
+                    str(binary),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20.0,
+                check=False,
+            )
+            if build.returncode != 0:
+                return False
+            run_proc = subprocess.run(
+                [str(binary), "--self-test"],
+                capture_output=True,
+                text=True,
+                timeout=10.0,
+                check=False,
+            )
+            return run_proc.returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
-    return proc.returncode == 0

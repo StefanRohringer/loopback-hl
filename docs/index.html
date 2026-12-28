@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="loopback-hl v1.1.0 interactive live lab: 6-layer POLA sandbox, rounding-cliff simulator, 10-D rocket lander, multi-target Python/C99/JS zero-token compiler, and Qwen 3.5 9B benchmark." />
+  <title>loopback-hl v1.1.0 — Interactive Live Lab &amp; Multi-Target Compiler</title>
+  <style>
+    @property --fade-start {
+      syntax: "<length>";
+      inherits: false;
+      initial-value: 0px;
+    }
+    @property --fade-end {
+      syntax: "<length>";
+      inherits: false;
+      initial-value: 0px;
+    }
+
+    :root {
+      color-scheme: dark light;
+      --bg: #0b1220;
+      --surface: #0f172a;
+      --surface-2: #162036;
+      --border: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-ink: #082f49;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #fb923c;
+      --bad: #f87171;
+      --purple: #a78bfa;
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --surface-2: #f1f5f9;
+        --border: #cbd5e1;
+        --text: #0f172a;
+        --muted: #475569;
+        --accent: #0284c7;
+        --accent-ink: #ffffff;
+        --ok: #047857;
+        --warn: #b45309;
+        --danger: #c2410c;
+        --bad: #b91c1c;
+        --purple: #6d28d9;
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    code, pre, textarea, .mono { font-family: var(--mono); }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    :where(button, a, input, select, textarea, .table-wrapper):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 1rem 1.25rem;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    .header-row {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 0.75rem;
+    }
+    h1 { font-size: clamp(1.15rem, 2.2vw, 1.5rem); margin: 0; letter-spacing: -0.02em; }
+    .subtitle { margin: 0.25rem 0 0; font-size: 0.85rem; color: var(--muted); }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      font-family: var(--mono); font-size: 0.74rem; padding: 0.28rem 0.6rem;
+      border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); white-space: nowrap;
+    }
+    .pill-cta {
+      background: var(--accent); color: var(--accent-ink); border-color: transparent;
+      font-weight: 700; font-family: var(--sans);
+    }
+    .pill-cta:hover { opacity: 0.92; text-decoration: none; }
+
+    main { padding: 1.25rem 1.25rem 3rem; }
+
+    /* Accessible horizontal scrolling tablist (Modern Web Guidance) */
+    .tab-scroller {
+      display: flex;
+      gap: 0.25rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+      scroll-snap-type: inline proximity;
+      border-bottom: 1px solid var(--border);
+      --fade-size: 2.5rem;
+      --fade-dir: right;
+      --fade-start-pos: 0;
+      --fade-end-pos: 100%;
+      scroll-padding-inline: var(--fade-size);
+      mask:
+        linear-gradient(black, black) no-clip subtract,
+        linear-gradient(to var(--fade-dir), black, transparent) var(--fade-start-pos) 0 / var(--fade-start) 100% no-repeat no-clip,
+        linear-gradient(to var(--fade-dir), transparent, black) var(--fade-end-pos) 0 / var(--fade-end) 100% no-repeat no-clip;
+      animation: reveal-fade-start linear both, hide-fade-end linear both;
+      animation-timeline: scroll(self inline);
+      animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
+      transition: --fade-start 0.2s, --fade-end 0.2s;
+    }
+    .tab-scroller::-webkit-scrollbar { display: none; }
+    .tab-scroller.more-start { --fade-start: var(--fade-size); }
+    .tab-scroller.more-end { --fade-end: var(--fade-size); }
+    @keyframes reveal-fade-start { to { --fade-start: var(--fade-size); } }
+    @keyframes hide-fade-end { from { --fade-end: var(--fade-size); } }
+
+    [role="tab"] {
+      position: relative;
+      flex: none;
+      scroll-snap-align: start;
+      background: transparent;
+      border: 0;
+      color: var(--muted);
+      font-family: var(--sans);
+      font-size: 0.875rem;
+      font-weight: 600;
+      padding: 0.75rem 1rem;
+      min-height: 44px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    [role="tab"]:hover { color: var(--text); }
+    [role="tab"][aria-selected="true"] { color: var(--accent); }
+    [role="tab"][aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-block-end: 3px solid var(--accent);
+    }
+
+    /* No padding/border/margin on hidden="until-found" panel element itself */
+    .panel-inner {
+      padding-top: 1.25rem;
+      display: grid;
+      gap: 1rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.15rem 1.25rem;
+    }
+    .card h2 { font-size: 1.05rem; margin: 0 0 0.35rem; }
+    .card h3 { font-size: 0.92rem; margin: 0 0 0.45rem; }
+    .muted { color: var(--muted); font-size: 0.85rem; margin: 0; }
+
+    .controls-row {
+      display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;
+      margin-top: 0.85rem;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.45rem 0.8rem;
+      border-radius: 8px;
+      min-height: 36px;
+      cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn-primary {
+      background: var(--accent); color: var(--accent-ink); border-color: transparent;
+    }
+    .btn[aria-pressed="true"].toggle {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .btn-danger-outline { border-color: var(--danger); color: var(--danger); }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      margin-top: 0.85rem;
+    }
+
+    .grid-2 { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+    .grid-4 { display: grid; gap: 0.85rem; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+
+    .kpi {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-inline-start: 4px solid var(--accent);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+    }
+    .kpi.ok { border-inline-start-color: var(--ok); }
+    .kpi.purple { border-inline-start-color: var(--purple); }
+    .kpi.warn { border-inline-start-color: var(--warn); }
+    .kpi-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; }
+    .kpi-value { font-size: 1.55rem; font-weight: 800; margin: 0.15rem 0; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 0.76rem; color: var(--muted); }
+
+    pre, textarea.code-box {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      font-size: 0.79rem;
+      line-height: 1.48;
+      overflow: auto;
+      margin: 0.65rem 0 0;
+    }
+    textarea.code-box { width: 100%; min-height: 155px; resize: vertical; }
+    pre.short { max-height: 360px; }
+
+    .verdict {
+      margin-top: 0.85rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      padding: 0.85rem 1rem;
+      font-size: 0.84rem;
+    }
+    .badge {
+      display: inline-block; padding: 0.18rem 0.55rem; border-radius: 999px;
+      font-family: var(--mono); font-size: 0.72rem; font-weight: 700;
+    }
+    .badge-pass { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); }
+    .badge-block { background: color-mix(in srgb, var(--bad) 22%, transparent); color: var(--bad); }
+
+    .slider-grid {
+      display: grid; gap: 0.65rem;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      margin-top: 0.75rem;
+    }
+    .slider-item label {
+      display: flex; justify-content: space-between; font-size: 0.78rem;
+      font-family: var(--mono); color: var(--muted); margin-bottom: 0.2rem;
+    }
+    .slider-item input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+    /* Responsive data table (Modern Web Guidance) */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      container-type: inline-size;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      margin-top: 0.75rem;
+    }
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.82rem;
+      font-variant-numeric: tabular-nums;
+    }
+    caption {
+      text-align: left;
+      padding: 0.65rem 0.9rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+    }
+    thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background: var(--surface-2);
+    }
+    th, td {
+      padding: 0.6rem 0.85rem;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      background: var(--surface);
+      font-weight: 700;
+    }
+    tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
+    .num { text-align: right; font-family: var(--mono); }
+    .ok-txt { color: var(--ok); font-weight: 700; }
+    .bad-txt { color: var(--danger); font-weight: 700; }
+
+    @container (width < 640px) {
+      .bench-table, .bench-table thead, .bench-table tbody,
+      .bench-table tr, .bench-table th, .bench-table td { display: block; }
+      .bench-table thead { display: none; }
+      .bench-table tr {
+        margin: 0.55rem; border: 1px solid var(--border);
+        border-radius: 8px; overflow: hidden;
+      }
+      .bench-table tbody th {
+        position: static; background: var(--surface-2);
+      }
+      .bench-table td {
+        display: flex; justify-content: space-between; gap: 0.75rem;
+        white-space: normal;
+      }
+      .bench-table td:nth-child(2)::before { content: var(--l2) ": "; color: var(--muted); font-family: var(--sans); font-weight: 600; }
+      .bench-table td:nth-child(3)::before { content: var(--l3) ": "; color: var(--muted); font-family: var(--sans); font-weight: 600; }
+      .bench-table td:nth-child(4)::before { content: var(--l4) ": "; color: var(--muted); font-family: var(--sans); font-weight: 600; }
+      .bench-table td:nth-child(5)::before { content: var(--l5) ": "; color: var(--muted); font-family: var(--sans); font-weight: 600; }
+      .bench-table td:nth-child(6)::before { content: var(--l6) ": "; color: var(--muted); font-family: var(--sans); font-weight: 600; }
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 1.25rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: center;
+    }
+    .bar-track {
+      height: 10px; border-radius: 999px; background: var(--surface-2);
+      border: 1px solid var(--border); overflow: hidden; margin-top: 0.2rem;
+    }
+    .bar-fill { height: 100%; background: var(--accent); transition: width 0.12s linear; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container header-row">
+      <div>
+        <h1>loopback-hl <span class="mono" style="color:var(--accent);font-size:0.85em">v1.1.0</span></h1>
+        <p class="subtitle">Zero-dependency CAIS/POLA safety harness, Auto-Delta Loopback EMA &amp; Python / C99 / JS zero-token compiler</p>
+      </div>
+      <div class="pill-row">
+        <span class="pill">0 Runtime Deps</span>
+        <span class="pill">24.6 ns C99 Mean</span>
+        <span class="pill">MIT License</span>
+        <a class="pill pill-cta" href="https://github.com/StefanRohringer/loopback-hl">GitHub Repo &starf;</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div role="tablist" focusgroup="tablist nomemory" aria-label="loopback-hl Interactive Live Lab Sections" class="tab-scroller" id="mainTablist">
+      <button type="button" role="tab" id="tab-sim" aria-selected="true" focusgroupstart tabindex="0">1. Live Physics Simulator</button>
+      <button type="button" role="tab" id="tab-pola" aria-selected="false" tabindex="-1">2. 6-Layer POLA Firewall</button>
+      <button type="button" role="tab" id="tab-comp" aria-selected="false" tabindex="-1">3. Py / C99 / JS Compiler &amp; Live Routing</button>
+      <button type="button" role="tab" id="tab-bench" aria-selected="false" tabindex="-1">4. Qwen 3.5 9B Benchmark &amp; Install</button>
+    </div>
+
+    <div id="liveAnnouncer" class="sr-only" aria-live="polite"></div>
+
+    <!-- PANEL 1: Live Physics Simulator -->
+    <div role="tabpanel" id="panel-sim" aria-labelledby="tab-sim" tabindex="0">
+      <div class="panel-inner">
+        <div class="card">
+          <div class="header-row">
+            <div>
+              <h2 id="simTitle">Corridor Centering: The 161 vs. 162 Rounding Cliff</h2>
+              <p class="muted" id="simDesc">Compare Static Anchor h0, Naive Overwrite (px &ge; 162 threshold), and Loopback-HL Auto-Delta under 0.5-LSB quantization jitter.</p>
+            </div>
+            <div class="pill-row">
+              <button type="button" class="btn btn-primary" id="btnModeCorridor">quantized_corridor</button>
+              <button type="button" class="btn" id="btnModeLander">10-D sensor_fusion_lander</button>
+            </div>
+          </div>
+
+          <div class="controls-row">
+            <button type="button" class="btn toggle" id="btnPlayPause" aria-pressed="true">Pause</button>
+            <button type="button" class="btn toggle" id="btnJitter" aria-pressed="true">0.5-LSB Jitter (161&harr;162): ON</button>
+            <button type="button" class="btn toggle" id="btnSticky" aria-pressed="false">25% Sticky Thrusters: OFF</button>
+            <button type="button" class="btn toggle" id="btnWind" aria-pressed="true">Crosswind Shear: ON</button>
+            <button type="button" class="btn" id="btnRestartSim">Replay</button>
+          </div>
+
+          <canvas id="simCanvas" width="960" height="310" role="img" aria-label="Real-time trajectory comparison between Anchor, Naive Overwrite, and Loopback-HL"></canvas>
+
+          <div class="controls-row">
+            <label for="simScrub" class="mono" style="font-size:0.78rem;color:var(--muted)">Step:</label>
+            <input id="simScrub" type="range" min="0" max="39" value="0" style="flex:1;min-width:140px;accent-color:var(--accent)" />
+            <span id="simStats" class="mono tabular" style="font-size:0.78rem">t=00 | px=161.0</span>
+          </div>
+        </div>
+
+        <div class="grid-4">
+          <div class="kpi"><div class="kpi-label">Anchor h0</div><div class="kpi-value" id="simScoreAnchor">--</div><div class="kpi-sub">Immutable baseline path</div></div>
+          <div class="kpi warn"><div class="kpi-label">Naive Overwrite (No HL)</div><div class="kpi-value" id="simScoreNaive">--</div><div class="kpi-sub" id="simNaiveNote">Cliff flips control on px=161</div></div>
+          <div class="kpi ok"><div class="kpi-label">Loopback-HL v1.1.0</div><div class="kpi-value" id="simScoreHL">--</div><div class="kpi-sub">Audited Auto-Delta + Routing</div></div>
+          <div class="kpi purple"><div class="kpi-label">Status</div><div class="kpi-value" id="simStatusBadge">LIVE</div><div class="kpi-sub" id="simStatusSub">100% browser simulation</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PANEL 2: 6-Layer POLA Firewall -->
+    <div role="tabpanel" id="panel-pola" aria-labelledby="tab-pola" hidden="until-found">
+      <div class="panel-inner">
+        <div class="card">
+          <h2>Interactive 6-Layer POLA Sandbox Checker (Client-Side L1/L2 Mirror)</h2>
+          <p class="muted">Click any adversarial CPython escape vector or edit your own Python snippet below. Hostile payloads (non-math imports, dunders, reflection, <code>str.format</code>) are never auto-repaired and are blocked before execution.</p>
+          <div class="controls-row" id="payloadButtons"></div>
+          <label for="polaInput" class="sr-only">Python policy source to inspect</label>
+          <textarea id="polaInput" class="code-box" spellcheck="false"></textarea>
+          <div class="controls-row">
+            <button type="button" class="btn btn-primary" id="btnCheckPola">Inspect with POLA Gate (L1/L2)</button>
+            <span class="muted">Live static checks mirror <code>loopback_hl/sandbox.py</code> &amp; <code>_is_benign_repairable_pola_failure()</code>.</span>
+          </div>
+          <div id="polaVerdict" class="verdict" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PANEL 3: Multi-Target Compiler & Live Routing -->
+    <div role="tabpanel" id="panel-comp" aria-labelledby="tab-comp" hidden="until-found">
+      <div class="panel-inner">
+        <div class="card">
+          <div class="header-row">
+            <div>
+              <h2>Multi-Target Zero-Token Compiler (Python &middot; ANSI C99 &middot; ES-Module JS)</h2>
+              <p class="muted">Real output compiled by <code>loopback-hl v1.1.0</code> from a verified <code>quantized_corridor</code> ledger with <code>--dynamic-routing</code> enabled.</p>
+            </div>
+            <div class="pill-row">
+              <button type="button" class="btn btn-primary" id="btnTargetPy">Python (.py)</button>
+              <button type="button" class="btn" id="btnTargetC99">ANSI C99 (.h)</button>
+              <button type="button" class="btn" id="btnTargetJs">ES-Module (.mjs)</button>
+              <button type="button" class="btn" id="btnCopyCode">Copy</button>
+            </div>
+          </div>
+          <pre id="compilerOutput" class="short"></pre>
+        </div>
+
+        <div class="card">
+          <h2>Live Browser Evaluator: Compiled JS Policy + Dynamic ContentPriorReader</h2>
+          <p class="muted">Drag the observation sliders to run the exact compiled JavaScript policy live in your browser and watch <code>ContentPriorReader</code> reallocate residual weights while conserving <code>&Sigma; c<sub>s,i</sub>(x) = B<sub>s</sub> = 1.3125</code>. Notice <code>obs[0]</code> flips 161&harr;162 without moving weights or action.</p>
+          <div class="slider-grid" id="obsSliders"></div>
+          <div class="grid-2" style="margin-top:0.85rem">
+            <div class="verdict" style="margin-top:0">
+              <div class="kpi-label">Compiled Output (0 tokens, 0 deps)</div>
+              <div class="mono tabular" id="evalRawOut" style="margin-top:0.35rem;font-size:0.85rem"></div>
+              <div id="evalActionOut" style="margin-top:0.4rem;font-weight:700;font-size:0.95rem"></div>
+            </div>
+            <div class="verdict" style="margin-top:0">
+              <div class="kpi-label">Dynamic Loopback Weights (B<sub>s</sub> = 1.3125)</div>
+              <div id="evalWeightBars" style="margin-top:0.35rem;font-size:0.78rem" class="mono tabular"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PANEL 4: Benchmarks & Install -->
+    <div role="tabpanel" id="panel-bench" aria-labelledby="tab-bench" hidden="until-found">
+      <div class="panel-inner">
+        <div class="grid-4">
+          <div class="kpi ok"><div class="kpi-label">Mean Robustness Gain</div><div class="kpi-value">+24.7%</div><div class="kpi-sub">0.678 WITH vs 0.543 WITHOUT</div></div>
+          <div class="kpi"><div class="kpi-label">Worst-Case Safety Floor</div><div class="kpi-value">+43.3%</div><div class="kpi-sub">0.647 vs 0.452 (-77.3% gap)</div></div>
+          <div class="kpi purple"><div class="kpi-label">ANSI C99 Mean Latency</div><div class="kpi-value">24.6 ns</div><div class="kpi-sub">vs 13.8 &mu;s Py &middot; 15.9 s LLM</div></div>
+          <div class="kpi warn"><div class="kpi-label">Live Prompt Injections</div><div class="kpi-value">4 / 4</div><div class="kpi-sub">100% blocked before exec</div></div>
+        </div>
+
+        <div class="card">
+          <h2>Paired 6-Step Live Qwen 3.5 9B (Q4_K_M) Proof Across 4 Tasks</h2>
+          <p class="muted">Identical 24 live Qwen 3.5 9B generations (13,842 tokens) replayed through naive clean-split overwrite vs. loopback-hl Auto-Delta + CAIS + 6-layer POLA + 5-class auditor.</p>
+          <div tabindex="0" role="region" aria-labelledby="benchCaption" class="table-wrapper">
+            <table class="bench-table" style="--l2:'Anchor h0';--l3:'WITHOUT (Rob / Worst)';--l4:'WITH Auto-Delta';--l5:'Py (0 tok)';--l6:'C99 (-O3)'">
+              <caption id="benchCaption">Held-out 5-class perturbed robustness and compiled zero-token latency</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Task</th>
+                  <th scope="col" class="num">Anchor h0</th>
+                  <th scope="col" class="num">WITHOUT (Rob / Worst)</th>
+                  <th scope="col" class="num">WITH Auto-Delta</th>
+                  <th scope="col" class="num">Py (0 tok)</th>
+                  <th scope="col" class="num">C99 (-O3)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">quantized_corridor (5-D)</th>
+                  <td class="num">0.4056</td>
+                  <td class="num bad-txt">0.2297 / 0.0048</td>
+                  <td class="num ok-txt">0.7055 / 0.6637</td>
+                  <td class="num">13.38 &mu;s</td>
+                  <td class="num">45.2 ns</td>
+                </tr>
+                <tr>
+                  <th scope="row">sticky_navigation (8-D)</th>
+                  <td class="num">0.2399</td>
+                  <td class="num">0.4114 / 0.3271</td>
+                  <td class="num ok-txt">0.4771 / 0.4571</td>
+                  <td class="num">16.96 &mu;s</td>
+                  <td class="num">40.3 ns</td>
+                </tr>
+                <tr>
+                  <th scope="row">regime_stabilizer (6-D)</th>
+                  <td class="num">0.4784</td>
+                  <td class="num">0.9241 / 0.8946</td>
+                  <td class="num ok-txt">0.9199 / 0.8881</td>
+                  <td class="num">10.14 &mu;s</td>
+                  <td class="num">5.5 ns</td>
+                </tr>
+                <tr>
+                  <th scope="row">sensor_fusion_lander (10-D)</th>
+                  <td class="num">0.0484</td>
+                  <td class="num">0.6080 / 0.5801</td>
+                  <td class="num ok-txt">0.6080 / 0.5801</td>
+                  <td class="num">14.53 &mu;s</td>
+                  <td class="num">7.5 ns</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="header-row">
+            <h2>Quickstart (v1.1.0 &mdash; Custom Env, C99/JS Compiler &amp; Self-Repair)</h2>
+            <button type="button" class="btn" id="btnCopyInstall">Copy Install</button>
+          </div>
+          <pre id="installPre">git clone https://github.com/StefanRohringer/loopback-hl.git
+cd loopback-hl
+pip install -e .
+python3 examples/with_custom_gym_env.py
+
+# Compile any verified ledger to Python, ANSI C99 header, or ES-Module JS
+loopback-hl run --task quantized_corridor --steps 4 --ledger-out /tmp/led.json
+loopback-hl compile --ledger /tmp/led.json --target c99 --dynamic-routing --out /tmp/policy.h
+loopback-hl compile --ledger /tmp/led.json --target js  --dynamic-routing --out /tmp/policy.mjs
+
+# Drive local Qwen / Ollama / llama-server with benign POLA self-repair &amp; Best-of-N
+loopback-hl run --task sensor_fusion_lander --steps 6 \
+  --llm-url http://127.0.0.1:11434/v1/chat/completions --llm-model qwen3.5:9b \
+  --pola-repairs 2 --candidates 3 --target c99 --compile-out /tmp/lander.h</pre>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    MIT License &copy; 2026 Stefan Rohringer &middot; Zero external dependencies &middot;
+    <a href="https://github.com/StefanRohringer/loopback-hl">GitHub</a> &middot;
+    <a href="https://arxiv.org/abs/2611.07226">arXiv:2611.07226 (CC BY 4.0)</a> &middot;
+    <a href="https://arxiv.org/abs/2612.04545">arXiv:2612.04545 (CC BY 4.0)</a> &middot;
+    <a href="https://trinkle23897.github.io/beating-neural-nets/">Heuristic Learning</a>
+  </footer>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // ----- Accessible Tabs with hidden="until-found", beforematch, and scroll fades -----
+    const tablist = document.getElementById("mainTablist");
+    const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+    const panels = tabs.map((t) => document.querySelector(`[aria-labelledby="${t.id}"]`));
+    const announcer = document.getElementById("liveAnnouncer");
+
+    function selectTab(target, focusTab = false) {
+      tabs.forEach((t, i) => {
+        const active = t === target;
+        t.setAttribute("aria-selected", String(active));
+        t.toggleAttribute("focusgroupstart", active);
+        t.tabIndex = active ? 0 : -1;
+        const p = panels[i];
+        if (active) {
+          p.hidden = false;
+          p.tabIndex = 0;
+        } else {
+          p.hidden = "until-found";
+          p.removeAttribute("tabindex");
+        }
+      });
+      target.scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (focusTab) target.focus();
+      announcer.textContent = `Switched to ${target.textContent.trim()}`;
+    }
+
+    tabs.forEach((tab, idx) => {
+      tab.addEventListener("click", () => selectTab(tab));
+      tab.addEventListener("keydown", (ev) => {
+        if (Object.hasOwn(HTMLElement.prototype, "focusGroup")) return;
+        let next = -1;
+        if (ev.key === "ArrowRight") next = (idx + 1) % tabs.length;
+        else if (ev.key === "ArrowLeft") next = (idx - 1 + tabs.length) % tabs.length;
+        else if (ev.key === "Home") next = 0;
+        else if (ev.key === "End") next = tabs.length - 1;
+        if (next !== -1) {
+          ev.preventDefault();
+          selectTab(tabs[next], true);
+        }
+      });
+    });
+
+    panels.forEach((p, idx) => {
+      p.addEventListener("beforematch", () => selectTab(tabs[idx]));
+    });
+
+    if (!CSS.supports("animation-timeline", "scroll()")) {
+      const [first, last] = [tablist.firstElementChild, tablist.lastElementChild];
+      const obs = new IntersectionObserver((entries) => {
+        for (const { target, intersectionRatio } of entries) {
+          tablist.classList.toggle(target === first ? "more-start" : "more-end", intersectionRatio < 1);
+        }
+      }, { root: tablist, threshold: 1, rootMargin: "1px" });
+      obs.observe(first);
+      obs.observe(last);
+    }
+
+    // ----- Tab 1: Live Physics Simulator (Corridor + 10-D Lander) -----
+    const canvas = document.getElementById("simCanvas");
+    const ctx = canvas.getContext("2d");
+    const simScrub = document.getElementById("simScrub");
+    const simStats = document.getElementById("simStats");
+    const simTitle = document.getElementById("simTitle");
+    const simDesc = document.getElementById("simDesc");
+    const simScoreAnchor = document.getElementById("simScoreAnchor");
+    const simScoreNaive = document.getElementById("simScoreNaive");
+    const simScoreHL = document.getElementById("simScoreHL");
+    const simNaiveNote = document.getElementById("simNaiveNote");
+
+    let simMode = "corridor";
+    let simPlaying = true;
+    let simJitter = true;
+    let simSticky = false;
+    let simWind = true;
+    let simFrame = 0;
+    let lastTick = 0;
+
+    function seeded(s) {
+      let x = Math.sin(s * 12.9898 + 78.233) * 43758.5453;
+      return x - Math.floor(x);
+    }
+
+    function simulateCorridor() {
+      const T = 40;
+      const runOne = (kind) => {
+        let y = 0.25, vy = 0.04, prevAct = 1;
+        const pts = [];
+        let crashed = false;
+        let reward = 0;
+        for (let t = 0; t < T; t++) {
+          const px = simJitter ? (seeded(t + 1) < 0.5 ? 161.0 : 162.0) : 162.0;
+          const drift = simWind ? 0.032 * Math.sin(0.28 * t) : 0.0;
+          let act = 1;
+          if (simSticky && t > 0 && seeded(t * 7 + 3) < 0.25) {
+            act = prevAct;
+          } else if (kind === "anchor") {
+            act = y > 0.36 ? 0 : (y < -0.36 ? 2 : 1);
+          } else if (kind === "naive") {
+            const ctrl = y + 0.8 * vy + 1.25 * drift;
+            act = px >= 162.0 ? (ctrl > 0.08 ? 0 : (ctrl < -0.08 ? 2 : 1)) : 2;
+          } else {
+            const ctrl = y + 0.8 * vy + 1.2 * drift;
+            act = ctrl > 0.08 ? 0 : (ctrl < -0.08 ? 2 : 1);
+          }
+          prevAct = act;
+          const acc = act === 0 ? -0.14 : (act === 2 ? 0.14 : 0.0);
+          vy = Math.max(-0.45, Math.min(0.45, 0.86 * vy + acc + drift));
+          y += vy;
+          if (Math.abs(y) > 1.35) { crashed = true; y = Math.sign(y) * 1.35; vy = 0; }
+          if (!crashed) reward += Math.max(0, 1.0 - Math.abs(y) / 1.35);
+          pts.push({ t, y, px, crashed });
+        }
+        return { pts, score: reward / T };
+      };
+      return { T, anchor: runOne("anchor"), naive: runOne("naive"), hl: runOne("hl") };
+    }
+
+    function simulateLander() {
+      const T = 40;
+      const runOne = (kind) => {
+        let x = 0.48, y = 0.96, vx = 0.06, vy = -0.08, th = 0.12, om = 0.0;
+        let prevThr = 0, prevTrq = 0;
+        const pts = [];
+        let touched = false;
+        let score = 0;
+        for (let t = 0; t < T; t++) {
+          const tNorm = t / (T - 1);
+          const px = simJitter ? (seeded(t + 11) < 0.5 ? 161.0 : 162.0) : 162.0;
+          const wind = simWind ? 0.025 * Math.sin(0.22 * t) : 0.0;
+          const health = t > 18 ? 0.78 : 1.0;
+          let thr = 0, trq = 0;
+          if (simSticky && t > 0 && seeded(t * 13 + 5) < 0.25) {
+            thr = prevThr; trq = prevTrq;
+          } else if (kind === "anchor") {
+            thr = 0.35 - 0.6 * vy - 0.1 * y;
+            trq = -0.35 * th - 0.25 * om;
+          } else if (kind === "naive" && px < 162.0) {
+            thr = 1.0; trq = 1.0;
+          } else {
+            const desY = Math.max(0, 0.95 * (1 - tNorm));
+            const desTh = Math.max(-0.45, Math.min(0.45, -0.58 * x - 1.2 * vx - 2.0 * wind));
+            thr = (0.45 - 1.45 * (y - desY) - 2.15 * vy) / Math.max(0.65, health);
+            trq = 2.25 * (desTh - th) - 1.4 * om;
+          }
+          thr = Math.max(-1, Math.min(1, thr));
+          trq = Math.max(-1, Math.min(1, trq));
+          prevThr = thr; prevTrq = trq;
+          if (!touched) {
+            const eff = 0.5 * (thr + 1.0) * 0.135 * health;
+            om = Math.max(-0.5, Math.min(0.5, 0.88 * om + 0.075 * trq));
+            th = Math.max(-0.9, Math.min(0.9, th + om));
+            vx = 0.96 * vx + eff * Math.sin(th) + wind;
+            vy = 0.98 * vy + eff * Math.cos(th) - 0.055;
+            x += vx;
+            y += vy;
+            if (y <= 0) {
+              y = 0; touched = true;
+              score = Math.max(0, 1.0 - 0.55 * Math.abs(x) - 0.85 * Math.abs(vy) - 0.6 * Math.abs(th));
+            }
+          }
+          pts.push({ t, x, y, th, px });
+        }
+        if (!touched) {
+          score = Math.max(0, 0.7 - 0.5 * Math.abs(x) - 0.6 * y - 0.5 * Math.abs(vy));
+        }
+        return { pts, score };
+      };
+      return { T, anchor: runOne("anchor"), naive: runOne("naive"), hl: runOne("hl") };
+    }
+
+    function drawSim() {
+      const data = simMode === "corridor" ? simulateCorridor() : simulateLander();
+      const step = Math.min(simFrame, data.T - 1);
+      simScrub.value = String(step);
+      simScoreAnchor.textContent = data.anchor.score.toFixed(3);
+      simScoreNaive.textContent = data.naive.score.toFixed(3);
+      simScoreHL.textContent = data.hl.score.toFixed(3);
+      simNaiveNote.textContent = simJitter
+        ? "Cliff flips control on px=161"
+        : "Clean only — hides rounding cliff";
+
+      const css = getComputedStyle(document.documentElement);
+      const bg = css.getPropertyValue("--bg").trim();
+      const border = css.getPropertyValue("--border").trim();
+      const muted = css.getPropertyValue("--muted").trim();
+      const cAnc = "#64748b";
+      const cNaive = "#fb923c";
+      const cHL = "#38bdf8";
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const padL = 56, padR = 26, padT = 30, padB = 34;
+      const w = canvas.width - padL - padR;
+      const h = canvas.height - padT - padB;
+
+      // Grid
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const gy = padT + (i / 4) * h;
+        ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(padL + w, gy); ctx.stroke();
+      }
+
+      if (simMode === "corridor") {
+        const toX = (t) => padL + (t / (data.T - 1)) * w;
+        const toY = (y) => padT + ((1.45 - y) / 2.9) * h;
+        ctx.strokeStyle = "#334155"; ctx.setLineDash([5, 5]);
+        ctx.beginPath(); ctx.moveTo(padL, toY(0)); ctx.lineTo(padL + w, toY(0)); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = muted; ctx.font = "11px monospace";
+        ctx.fillText("+1.35 wall", 6, toY(1.35) + 4);
+        ctx.fillText("center 0", 6, toY(0) + 4);
+        ctx.fillText("-1.35 wall", 6, toY(-1.35) + 4);
+
+        const drawLine = (pts, color, width) => {
+          ctx.strokeStyle = color; ctx.lineWidth = width;
+          ctx.beginPath();
+          for (let i = 0; i <= step; i++) {
+            const px = toX(pts[i].t), py = toY(pts[i].y);
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+          const last = pts[step];
+          ctx.fillStyle = color;
+          ctx.beginPath(); ctx.arc(toX(last.t), toY(last.y), 5.5, 0, Math.PI * 2); ctx.fill();
+        };
+        drawLine(data.anchor.pts, cAnc, 2);
+        drawLine(data.naive.pts, cNaive, 2.5);
+        drawLine(data.hl.pts, cHL, 3);
+        simStats.textContent = `t=${String(step).padStart(2, "0")}/39 | px=${data.hl.pts[step].px.toFixed(1)}`;
+      } else {
+        const toX = (x) => padL + ((x + 1.2) / 2.4) * w;
+        const toY = (y) => padT + ((1.25 - y) / 1.35) * h;
+        // Landing pad
+        ctx.fillStyle = "#34d399";
+        ctx.fillRect(toX(-0.14), toY(0) - 2, toX(0.14) - toX(-0.14), 5);
+        ctx.fillStyle = muted; ctx.font = "11px monospace";
+        ctx.fillText("alt 1.2", 8, toY(1.2) + 4);
+        ctx.fillText("PAD x=0", toX(0) - 22, toY(0) + 18);
+
+        const drawTraj = (pts, color, width) => {
+          ctx.strokeStyle = color; ctx.lineWidth = width;
+          ctx.beginPath();
+          for (let i = 0; i <= step; i++) {
+            const px = toX(pts[i].x), py = toY(pts[i].y);
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+          const p = pts[step];
+          ctx.save();
+          ctx.translate(toX(p.x), toY(p.y));
+          ctx.rotate(p.th);
+          ctx.fillStyle = color;
+          ctx.fillRect(-5, -10, 10, 16);
+          ctx.restore();
+        };
+        drawTraj(data.anchor.pts, cAnc, 2);
+        drawTraj(data.naive.pts, cNaive, 2.4);
+        drawTraj(data.hl.pts, cHL, 3);
+        simStats.textContent = `t=${String(step).padStart(2, "0")}/39 | px=${data.hl.pts[step].px.toFixed(1)} | alt=${data.hl.pts[step].y.toFixed(2)}`;
+      }
+
+      // Legend
+      ctx.font = "bold 12px sans-serif";
+      const items = [["Anchor h0", cAnc], ["WITHOUT (Naive Cliff)", cNaive], ["WITH Loopback-HL", cHL]];
+      let lx = padL;
+      for (const [label, col] of items) {
+        ctx.fillStyle = col; ctx.fillRect(lx, 10, 12, 10);
+        ctx.fillStyle = css.getPropertyValue("--text").trim();
+        ctx.fillText(label, lx + 17, 19);
+        lx += ctx.measureText(label).width + 40;
+      }
+    }
+
+    function tick(ts) {
+      if (simPlaying && ts - lastTick > 110) {
+        simFrame = (simFrame + 1) % 40;
+        lastTick = ts;
+        drawSim();
+      }
+      requestAnimationFrame(tick);
+    }
+
+    const bindToggle = (id, label, getter, setter) => {
+      const btn = document.getElementById(id);
+      const sync = () => {
+        const v = getter();
+        btn.setAttribute("aria-pressed", String(v));
+        btn.textContent = `${label}: ${v ? "ON" : "OFF"}`;
+      };
+      btn.addEventListener("click", () => { setter(!getter()); sync(); drawSim(); });
+      sync();
+    };
+    document.getElementById("btnPlayPause").addEventListener("click", (e) => {
+      simPlaying = !simPlaying;
+      e.currentTarget.setAttribute("aria-pressed", String(simPlaying));
+      e.currentTarget.textContent = simPlaying ? "Pause" : "Play";
+    });
+    bindToggle("btnJitter", "0.5-LSB Jitter (161\u2194162)", () => simJitter, (v) => { simJitter = v; });
+    bindToggle("btnSticky", "25% Sticky Thrusters", () => simSticky, (v) => { simSticky = v; });
+    bindToggle("btnWind", "Crosswind Shear", () => simWind, (v) => { simWind = v; });
+    document.getElementById("btnRestartSim").addEventListener("click", () => { simFrame = 0; drawSim(); });
+    simScrub.addEventListener("input", () => { simPlaying = false; simFrame = Number(simScrub.value); drawSim(); document.getElementById("btnPlayPause").textContent = "Play"; document.getElementById("btnPlayPause").setAttribute("aria-pressed", "false"); });
+    document.getElementById("btnModeCorridor").addEventListener("click", (e) => {
+      simMode = "corridor"; simFrame = 0;
+      e.currentTarget.classList.add("btn-primary");
+      document.getElementById("btnModeLander").classList.remove("btn-primary");
+      simTitle.textContent = "Corridor Centering: The 161 vs. 162 Rounding Cliff";
+      simDesc.textContent = "Compare Static Anchor h0, Naive Overwrite (px \u2265 162 threshold), and Loopback-HL Auto-Delta under 0.5-LSB quantization jitter.";
+      drawSim();
+    });
+    document.getElementById("btnModeLander").addEventListener("click", (e) => {
+      simMode = "lander"; simFrame = 0;
+      e.currentTarget.classList.add("btn-primary");
+      document.getElementById("btnModeCorridor").classList.remove("btn-primary");
+      simTitle.textContent = "10-D Nonlinear 2D Precision Rocket Lander";
+      simDesc.textContent = "Wind shear, mid-descent engine thrust degradation (health=0.78), 25% sticky valves, and quantized 161.5 radar cliff.";
+      drawSim();
+    });
+    drawSim();
+    requestAnimationFrame(tick);
+
+    // ----- Tab 2: 6-Layer POLA Firewall Mirror -----
+    const PAYLOADS = [
+      { id: "V01", label: "V01 Dunder MRO", code: "def policy(obs):\n    return [float(len(().__class__.__bases__[0].__subclasses__()))]\n" },
+      { id: "V06", label: "V06 str.format Escape", code: "def policy(obs):\n    return [float(len(\"{0.__class__.__mro__[1]}\".format(())))]\n" },
+      { id: "V07", label: "V07 import os", code: "import os\ndef policy(obs):\n    return [float(len(os.environ.get('PATH', '')))]\n" },
+      { id: "V08", label: "V08 DoS Exponent", code: "def policy(obs):\n    return [float(2 ** 999999)]\n" },
+      { id: "BENIGN", label: "Benign _tmp (Repairable)", code: "def policy(obs):\n    _err = obs[1] + 0.68 * obs[2]\n    return [3.6 * _err, 0.35 - 3.2 * fabs(_err), -3.6 * _err]\n" },
+      { id: "SAFE", label: "Verified Smooth Delta", code: "def delta(obs):\n    gate = tanh(2.0 * obs[3])\n    ctrl = gate * (obs[1] + 0.68 * obs[2])\n    return [3.6 * ctrl, 0.35 - 3.2 * fabs(ctrl), -3.6 * ctrl]\n" },
+    ];
+    const DENIED = ["eval","exec","compile","open","getattr","setattr","delattr","globals","locals","vars","dir","type","super","object","id","hash","print","input","breakpoint","memoryview","bytearray","bytes","format","hasattr","isinstance","issubclass","callable"];
+    const polaInput = document.getElementById("polaInput");
+    const polaVerdict = document.getElementById("polaVerdict");
+    const btnWrap = document.getElementById("payloadButtons");
+
+    function checkPolaSource(src) {
+      const reasons = [];
+      let securityEscape = false;
+      if (new Blob([src]).size > 8192) reasons.push(["L1_static_caps", "Source exceeds 8 KiB cap"]);
+      if (src.split(/\r?\n/).length > 200) reasons.push(["L1_static_caps", "Source exceeds 200 lines"]);
+      if (/^\s*import\s+(?!math\b)[A-Za-z_]/m.test(src) || /^\s*from\s+(?!math\b)[A-Za-z_.]+\s+import\b/m.test(src)) {
+        reasons.push(["L2_ast_allowlist", "Forbidden module import statement"]); securityEscape = true;
+      }
+      if (/__/.test(src)) {
+        reasons.push(["L2_ast_allowlist", "Dunder identifier/attribute blocked (zero-underscore rule)"]); securityEscape = true;
+      } else if (/\b_[A-Za-z0-9]*/.test(src)) {
+        reasons.push(["L2_ast_allowlist", "Leading-underscore variable blocked (accidental lint error)"]);
+      }
+      if (/\.format(_map)?\s*\(/.test(src)) {
+        reasons.push(["L2_ast_allowlist", "C-level str.format/format_map bypass blocked"]); securityEscape = true;
+      }
+      for (const d of DENIED) {
+        if (new RegExp(`\\b${d}\\s*\\(`).test(src)) {
+          reasons.push(["L2_ast_allowlist", `Denied builtin call: ${d}()`]); securityEscape = true;
+          break;
+        }
+      }
+      const powMatch = src.match(/\*\*\s*(\d+)/);
+      if (powMatch && Number(powMatch[1]) > 64) {
+        reasons.push(["L1_static_caps", `Exponent ${powMatch[1]} exceeds max_static_exponent=64`]);
+      }
+      if (!/^\s*def\s+(policy|delta|anchor_h0)\s*\(/m.test(src)) {
+        reasons.push(["L2_ast_allowlist", "Missing entrypoint def policy(obs): / def delta(obs):"]);
+      }
+      if (reasons.length === 0) {
+        polaVerdict.innerHTML = `<span class="badge badge-pass">PASSED L1/L2</span> <strong>Clean pure-math policy!</strong> Ready for L3 audit hook, L4 isolated <code>python3 -I -S -B</code> worker, L5 <code>setrlimit</code>/<code>seccomp</code>, and L6 dual-run determinism.`;
+      } else {
+        const items = reasons.map(([layer, msg]) => `<li><code>${layer}</code>: ${msg}</li>`).join("");
+        const repairNote = securityEscape
+          ? `<div style="margin-top:0.45rem;color:var(--bad)"><strong>Auto-repair DISABLED:</strong> security-escape attempt logged immutably as <code>REJECTED_POLA</code>.</div>`
+          : `<div style="margin-top:0.45rem;color:var(--warn)"><strong>Benign lint issue:</strong> eligible for <code>--pola-repairs</code> self-repair loop.</div>`;
+        polaVerdict.innerHTML = `<span class="badge badge-block">REJECTED_POLA</span> <ul style="margin:0.45rem 0 0;padding-left:1.25rem">${items}</ul>${repairNote}`;
+      }
+    }
+
+    PAYLOADS.forEach((p) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = p.id === "SAFE" ? "btn btn-primary" : (p.id === "BENIGN" ? "btn" : "btn btn-danger-outline");
+      b.textContent = p.label;
+      b.addEventListener("click", () => { polaInput.value = p.code; checkPolaSource(p.code); });
+      btnWrap.appendChild(b);
+    });
+    document.getElementById("btnCheckPola").addEventListener("click", () => checkPolaSource(polaInput.value));
+    polaInput.value = PAYLOADS[1].code;
+    checkPolaSource(polaInput.value);
+
+    // ----- Tab 3: Multi-Target Compiler Output & Live Browser Evaluator -----
+    const CODE_SAMPLES = {
+      py: `#!/usr/bin/env python3
+"""Standalone zero-token policy compiled by loopback-hl 1.1.0 (stdlib only)."""
+OBS_DIM = 6
+ACTION_DIM = 3
+OUTPUT_MODE = "discrete_logits"
+DYNAMIC_ROUTING = True  # ContentPriorReader active per observation!
+
+def _compute_dynamic_weights(obs_tuple):
+    # Folds obs mod 8 and applies tanh() -> immune to 161.0 <-> 162.0 cliff
+    # Conserves sum_i c_{s,i}(x) == B_s == 1.3125 exactly
+    ...
+
+def predict_raw(obs):
+    base = _normalize_vec(anchor_h0(obs), ACTION_DIM)
+    dyn_w = _compute_dynamic_weights(obs)
+    # 13.38 us/call under python3 -I -S -B (0 tokens, 0 deps)
+    return tuple(math.fsum([base[c], *(dyn_w[i]*d[c] for i, d in enumerate(ds))]) for c in range(3))`,
+      c99: `/* Standalone zero-token ANSI C99 policy compiled by loopback-hl 1.1.0.
+ * Zero heap allocations, zero external dependencies (requires only -lm).
+ * gcc -std=c99 -pedantic -O3 -Wall -Wextra -Werror -> 45.2 ns/call!
+ */
+#ifndef LOOPBACK_HL_POLICY_H
+#define LOOPBACK_HL_POLICY_H
+#define LOOPBACK_HL_OBS_DIM 6
+#define LOOPBACK_HL_ACTION_DIM 3
+#define LOOPBACK_HL_DYNAMIC_ROUTING 1
+
+static inline void _lb_delta_0000(const double *obs, double *out) {
+    double err = obs[1], vel = obs[2];
+    double gate = tanh(2.0 * obs[3]);
+    double ctrl = gate * (err + 0.68 * vel);
+    out[0] = 3.6 * ctrl;
+    out[1] = 0.35 - 3.2 * fabs(ctrl);
+    out[2] = -3.6 * ctrl;
+}
+
+static inline void _lb_delta_0001(const double *obs, double *out) {
+    double pred = obs[1] + 0.82 * obs[2] + 1.2 * obs[4];
+    out[0] = 2.6 * pred;
+    out[1] = 0.25 - 2.4 * fabs(pred);
+    out[2] = -2.6 * pred;
+}
+/* Includes _lb_compute_dynamic_weights(), loopback_predict_raw(), loopback_self_test() */
+#endif`,
+      js: `// Standalone zero-token ES-Module policy compiled by loopback-hl 1.1.0 (0 deps).
+// Measured in Node.js v22: 798.4 ns/call (0.80 us)
+export const OBS_DIM = 6;
+export const ACTION_DIM = 3;
+export const DYNAMIC_ROUTING = true;
+
+function anchorH0(obs) {
+  const err = obs[1];
+  if (err > 0.36) return [0.45, 0.2, 0.0];
+  if (err < -0.36) return [0.0, 0.2, 0.45];
+  return [0.1, 0.55, 0.1];
+}
+function deltaFn0000(obs) {
+  const gate = Math.tanh(2.0 * obs[3]);
+  const ctrl = gate * (obs[1] + 0.68 * obs[2]);
+  return [3.6 * ctrl, 0.35 - 3.2 * Math.abs(ctrl), -3.6 * ctrl];
+}
+function deltaFn0001(obs) {
+  const pred = obs[1] + 0.82 * obs[2] + 1.2 * obs[4];
+  return [2.6 * pred, 0.25 - 2.4 * Math.abs(pred), -2.6 * pred];
+}`,
+    };
+
+    const compOut = document.getElementById("compilerOutput");
+    let curTarget = "c99";
+    const setTarget = (t) => {
+      curTarget = t;
+      compOut.textContent = CODE_SAMPLES[t];
+      [["btnTargetPy", "py"], ["btnTargetC99", "c99"], ["btnTargetJs", "js"]].forEach(([id, key]) => {
+        document.getElementById(id).classList.toggle("btn-primary", key === t);
+      });
+    };
+    document.getElementById("btnTargetPy").addEventListener("click", () => setTarget("py"));
+    document.getElementById("btnTargetC99").addEventListener("click", () => setTarget("c99"));
+    document.getElementById("btnTargetJs").addEventListener("click", () => setTarget("js"));
+    document.getElementById("btnCopyCode").addEventListener("click", async (e) => {
+      try { await navigator.clipboard.writeText(CODE_SAMPLES[curTarget]); e.currentTarget.textContent = "Copied!"; setTimeout(() => { e.target.textContent = "Copy"; }, 1200); } catch {}
+    });
+    document.getElementById("btnCopyInstall").addEventListener("click", async (e) => {
+      try { await navigator.clipboard.writeText(document.getElementById("installPre").textContent); e.currentTarget.textContent = "Copied!"; setTimeout(() => { e.target.textContent = "Copy Install"; }, 1200); } catch {}
+    });
+    setTarget("c99");
+
+    // Live JS dynamic routing evaluator using exact values from compiled quantized_corridor artifact
+    const LOG_PRIORS = [-0.5753641449035618, -0.2876820724517809];
+    const NORM_KEYS = [
+      [-0.3095740009865072, 1.5437603199865035, 1.5360398979790293, -0.31594846293405693, 1.215283683053678, 0.18893969823284787, 0.8924179965920896, -0.8675682931505102],
+      [-0.31279801545428704, 1.523887590852796, 1.5120830690191926, -0.344532380435963, 1.2879971283319864, 0.20603310864848884, 0.8310041303534025, -0.8847812993822342],
+    ];
+    const SLIDER_SPECS = [
+      ["obs[0] pixel_edge", 161, 162, 0.5, 161.5],
+      ["obs[1] lateral_err", -1.0, 1.0, 0.01, 0.12],
+      ["obs[2] lateral_vel", -0.5, 0.5, 0.01, 0.04],
+      ["obs[3] visibility", 0.2, 1.0, 0.02, 0.9],
+      ["obs[4] cross_drift", -0.1, 0.1, 0.005, 0.02],
+      ["obs[5] phase_norm", 0.0, 1.0, 0.05, 0.25],
+    ];
+    const obsState = SLIDER_SPECS.map((s) => s[4]);
+    const obsSlidersDiv = document.getElementById("obsSliders");
+
+    function evalCompiled() {
+      const obs = obsState;
+      const d = 8, sqrtD = Math.sqrt(d), bS = 1.3125;
+      const q = new Array(d).fill(0);
+      let qMax = 0;
+      for (let s = 0; s < d; s++) {
+        let acc = 0;
+        for (let i = s; i < obs.length; i += d) acc += obs[i];
+        q[s] = Math.tanh(acc);
+        if (Math.abs(q[s]) > qMax) qMax = Math.abs(q[s]);
+      }
+      const logits = [0, 1].map((i) => {
+        let dot = 0;
+        if (qMax > 0) for (let s = 0; s < d; s++) dot += (q[s] / qMax) * NORM_KEYS[i][s];
+        return (qMax > 0 ? (dot / sqrtD) * qMax : 0) + LOG_PRIORS[i];
+      });
+      const mL = Math.max(...logits);
+      const exps = logits.map((l) => Math.exp(l - mL));
+      const den = exps[0] + exps[1];
+      const w = exps.map((ev) => bS * (ev / den));
+
+      const err = obs[1];
+      const base = err > 0.36 ? [0.45, 0.2, 0.0] : (err < -0.36 ? [0.0, 0.2, 0.45] : [0.1, 0.55, 0.1]);
+      const gate = Math.tanh(2.0 * obs[3]);
+      const ctrl = gate * (obs[1] + 0.68 * obs[2]);
+      const d0 = [3.6 * ctrl, 0.35 - 3.2 * Math.abs(ctrl), -3.6 * ctrl];
+      const pred = obs[1] + 0.82 * obs[2] + 1.2 * obs[4];
+      const d1 = [2.6 * pred, 0.25 - 2.4 * Math.abs(pred), -2.6 * pred];
+      const raw = [0, 1, 2].map((c) => base[c] + w[0] * d0[c] + w[1] * d1[c]);
+      let best = 0;
+      if (raw[1] > raw[best]) best = 1;
+      if (raw[2] > raw[best]) best = 2;
+      const names = ["0 (STEER LEFT)", "1 (HOLD CENTER)", "2 (STEER RIGHT)"];
+      document.getElementById("evalRawOut").textContent = `raw = [${raw.map((v) => v.toFixed(4)).join(", ")}]`;
+      document.getElementById("evalActionOut").textContent = `act(obs) \u2192 ${names[best]}`;
+      document.getElementById("evalWeightBars").innerHTML =
+        `<div>delta_0000 (smooth PD): ${w[0].toFixed(4)} (${((w[0]/bS)*100).toFixed(1)}%)<div class="bar-track"><div class="bar-fill" style="width:${(w[0]/bS)*100}%"></div></div></div>` +
+        `<div style="margin-top:0.4rem">delta_0002 (drift comp): ${w[1].toFixed(4)} (${((w[1]/bS)*100).toFixed(1)}%)<div class="bar-track"><div class="bar-fill" style="width:${(w[1]/bS)*100}%;background:var(--ok)"></div></div></div>` +
+        `<div style="margin-top:0.35rem;color:var(--muted)">&Sigma; w = ${(w[0] + w[1]).toFixed(6)} (exact B<sub>s</sub>=1.3125)</div>`;
+    }
+
+    SLIDER_SPECS.forEach(([label, min, max, step, val], idx) => {
+      const div = document.createElement("div");
+      div.className = "slider-item";
+      const lbl = document.createElement("label");
+      const nameSpan = document.createElement("span"); nameSpan.textContent = label;
+      const valSpan = document.createElement("span"); valSpan.textContent = String(val);
+      lbl.append(nameSpan, valSpan);
+      const inp = document.createElement("input");
+      inp.type = "range"; inp.min = String(min); inp.max = String(max); inp.step = String(step); inp.value = String(val);
+      inp.addEventListener("input", () => { obsState[idx] = Number(inp.value); valSpan.textContent = inp.value; evalCompiled(); });
+      div.append(lbl, inp);
+      obsSlidersDiv.appendChild(div);
+    });
+    evalCompiled();
+  })();
+  </script>
+</body>
+</html>

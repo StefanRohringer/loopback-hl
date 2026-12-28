@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from loopback_hl.adapters import (
+    PerturbationParams,
+    StepEnvProtocol,
+    make_custom_task,
+    wrap_step_env,
+)
 from loopback_hl.audit import (
     AuditReport,
     PerturbationAuditor,
@@ -33,9 +39,12 @@ from loopback_hl.core import (
     OutputMode,
     TaskContract,
     compose_callable_policy,
+    compose_dynamic_policy,
+    compose_dynamic_raw_policy,
     compose_raw_outputs,
     compose_raw_policy,
     compute_genesis_hash,
+    project_observation_query,
 )
 from loopback_hl.harness import (
     ActiveDeltaSummary,
@@ -73,6 +82,7 @@ from loopback_hl.llm import (
     build_auto_delta_prompt,
     build_builder_prompt,
     build_naive_overwrite_prompt,
+    build_pola_repair_prompt,
     create_llm_client,
     extract_python_code,
     resolve_any_task,
@@ -80,6 +90,13 @@ from loopback_hl.llm import (
     run_naive_llm_overwrite,
     strip_thinking_blocks,
     synthesize_auto_delta,
+)
+from loopback_hl.targets import (
+    CanonicalTarget,
+    CompileTarget,
+    DynamicRoutingTable,
+    TranspilationError,
+    normalize_compile_target,
 )
 from loopback_hl.tasks import (
     TASK_NAMES,
@@ -93,7 +110,7 @@ from loopback_hl.tasks import (
     list_tasks,
 )
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
     "COMPLEX_TASK_NAMES",
@@ -110,7 +127,9 @@ __all__ = [
     "CAISHarness",
     "CandidateMode",
     "CandidateProposal",
+    "CanonicalTarget",
     "CircuitBreakerTrippedError",
+    "CompileTarget",
     "CompiledArtifact",
     "ContentPriorReader",
     "ContractViolationError",
@@ -120,6 +139,7 @@ __all__ = [
     "DeltaRecord",
     "DeltaStatus",
     "DirectLLMBenchmarkResult",
+    "DynamicRoutingTable",
     "FeedbackEntry",
     "GateResult",
     "GeometricDecay",
@@ -139,24 +159,30 @@ __all__ = [
     "PerturbationAuditor",
     "PerturbationConfig",
     "PerturbationKind",
+    "PerturbationParams",
     "RawPolicyFn",
     "RunSummary",
     "SandboxExecutionError",
     "SandboxLimits",
     "SandboxSession",
     "SequenceBuilder",
+    "StepEnvProtocol",
     "StepOutcome",
     "TaskContract",
     "TaskSpec",
+    "TranspilationError",
     "__version__",
     "analyze_source",
     "benchmark_direct_llm_policy",
     "build_auto_delta_prompt",
     "build_builder_prompt",
     "build_naive_overwrite_prompt",
+    "build_pola_repair_prompt",
     "compile_policy",
     "compile_trusted_policy",
     "compose_callable_policy",
+    "compose_dynamic_policy",
+    "compose_dynamic_raw_policy",
     "compose_raw_outputs",
     "compose_raw_policy",
     "compute_genesis_hash",
@@ -165,7 +191,10 @@ __all__ = [
     "get_complex_task",
     "get_task",
     "list_tasks",
+    "make_custom_task",
     "make_sensor_fusion_lander_task",
+    "normalize_compile_target",
+    "project_observation_query",
     "resolve_any_task",
     "run_llm_head_to_head",
     "run_naive_llm_overwrite",
@@ -173,4 +202,5 @@ __all__ = [
     "strip_thinking_blocks",
     "synthesize_auto_delta",
     "verify_compiled_file",
+    "wrap_step_env",
 ]
