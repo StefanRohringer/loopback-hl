@@ -296,43 +296,84 @@ class OpenAICompatibleClient:
         max_tokens: int | None = None,
         seed: int | None = None,
     ) -> str:
-        """Send ``prompt`` to the configured OpenAI-compatible chat endpoint."""
+        """Send ``prompt`` to an OpenAI-compatible or Ollama native ``/api/chat`` endpoint."""
         messages: list[dict[str, str]] = []
         if self._system_prompt:
             messages.append({"role": "system", "content": self._system_prompt})
         messages.append({"role": "user", "content": prompt})
 
-        req_body: dict[str, Any] = {
-            "model": self._model,
-            "messages": messages,
-            "temperature": self._temperature if temperature is None else float(temperature),
-            "max_tokens": self._max_tokens if max_tokens is None else int(max_tokens),
-            "stream": False,
-        }
+        eff_temp = self._temperature if temperature is None else float(temperature)
+        eff_max_tok = self._max_tokens if max_tokens is None else int(max_tokens)
         effective_seed = self._seed if seed is None else seed
-        if effective_seed is not None:
-            req_body["seed"] = int(effective_seed)
-        if not self._enable_thinking:
-            req_body["chat_template_kwargs"] = {"enable_thinking": False}
+        is_ollama_native = self._api_url.rstrip("/").endswith("/api/chat")
 
-        payload = json.dumps(req_body).encode("utf-8")
+        if is_ollama_native:
+            opts: dict[str, Any] = {
+                "temperature": eff_temp,
+                "num_predict": eff_max_tok,
+                "num_ctx": 2048,
+            }
+            if effective_seed is not None:
+                opts["seed"] = int(effective_seed)
+            req_body: dict[str, Any] = {
+                "model": self._model,
+                "messages": messages,
+                "stream": False,
+                "think": bool(self._enable_thinking),
+                "options": opts,
+            }
+        else:
+            req_body = {
+                "model": self._model,
+                "messages": messages,
+                "temperature": eff_temp,
+                "max_tokens": eff_max_tok,
+                "stream": False,
+            }
+            if effective_seed is not None:
+                req_body["seed"] = int(effective_seed)
+            if not self._enable_thinking:
+                req_body["chat_template_kwargs"] = {"enable_thinking": False}
+                req_body["reasoning_effort"] = "none"
+
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
 
-        # Scheme is validated to http:// or https:// in __init__.
-        req = urllib.request.Request(  # noqa: S310
-            self._api_url,
-            data=payload,
-            headers=headers,
-            method="POST",
-        )
+        def _post_json(body_dict: dict[str, Any]) -> str:
+            payload = json.dumps(body_dict).encode("utf-8")
+            # Scheme is validated to http:// or https:// in __init__.
+            req = urllib.request.Request(  # noqa: S310
+                self._api_url,
+                data=payload,
+                headers=headers,
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=self._timeout_s) as resp:  # noqa: S310
+                return str(resp.read(512 * 1024).decode("utf-8", errors="replace"))
+
         t0 = time.perf_counter()
         try:
-            with urllib.request.urlopen(req, timeout=self._timeout_s) as resp:  # noqa: S310
-                raw_body = resp.read(512 * 1024).decode("utf-8", errors="replace")
+            raw_body = _post_json(req_body)
         except urllib.error.HTTPError as exc:
-            raise RuntimeError(f"LLM HTTP endpoint returned status {exc.code}") from None
+            if not is_ollama_native and exc.code in (400, 422) and (
+                "reasoning_effort" in req_body or "chat_template_kwargs" in req_body
+            ):
+                fallback_body = {
+                    k: v
+                    for k, v in req_body.items()
+                    if k not in ("reasoning_effort", "chat_template_kwargs")
+                }
+                t0 = time.perf_counter()
+                try:
+                    raw_body = _post_json(fallback_body)
+                except urllib.error.HTTPError as exc2:
+                    raise RuntimeError(f"LLM HTTP endpoint returned status {exc2.code}") from None
+                except (urllib.error.URLError, TimeoutError, OSError) as exc2:
+                    safe_r = _scrub_secret(str(getattr(exc2, "reason", exc2)), self._api_key)
+                    raise RuntimeError(f"LLM HTTP connection error: {safe_r[:160]}") from None
+            else:
+                raise RuntimeError(f"LLM HTTP endpoint returned status {exc.code}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             safe_reason = _scrub_secret(str(getattr(exc, "reason", exc)), self._api_key)
             raise RuntimeError(f"LLM HTTP connection error: {safe_reason[:160]}") from None
@@ -356,15 +397,32 @@ class OpenAICompatibleClient:
                     total_tokens = int(
                         usage.get("total_tokens", prompt_tokens + completion_tokens) or 0
                     )
+                else:
+                    prompt_tokens = int(parsed.get("prompt_eval_count", 0) or 0)
+                    completion_tokens = int(parsed.get("eval_count", 0) or 0)
+
                 choices = parsed.get("choices")
                 if isinstance(choices, list) and choices:
                     first = choices[0]
                     if isinstance(first, dict):
                         msg = first.get("message")
-                        if isinstance(msg, dict) and isinstance(msg.get("content"), str):
-                            content = str(msg["content"])
+                        if isinstance(msg, dict):
+                            if isinstance(msg.get("content"), str) and msg["content"]:
+                                content = str(msg["content"])
+                            else:
+                                for rkey in ("reasoning", "reasoning_content"):
+                                    rval = msg.get(rkey)
+                                    if isinstance(rval, str) and (
+                                        "```" in rval or "def " in rval
+                                    ):
+                                        content = rval
+                                        break
                         elif isinstance(first.get("text"), str):
                             content = str(first["text"])
+                if not content:
+                    top_msg = parsed.get("message")
+                    if isinstance(top_msg, dict) and isinstance(top_msg.get("content"), str):
+                        content = str(top_msg["content"])
                 if not content:
                     for key in ("content", "response", "text", "output"):
                         val = parsed.get(key)

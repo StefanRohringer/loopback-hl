@@ -131,9 +131,9 @@ PY
 print_capped_server_examples() {
   echo "Recommended <= ${MAX_GPU_PCT}% GPU-capped server startup commands (VRAM: $DETECTED_VRAM_DESC):"
   echo ""
-  echo "  Option A — Ollama (reserves $((100 - ${MAX_GPU_PCT%.*}))% VRAM + single parallel slot):"
+  echo "  Option A — Ollama (reserves $((100 - ${MAX_GPU_PCT%.*}))% VRAM + single parallel slot + 2K context):"
   echo "    # If background ollama service is already running, stop it first: sudo systemctl stop ollama"
-  echo "    OLLAMA_GPU_OVERHEAD=$OLLAMA_OVERHEAD_BYTES OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 ollama serve &"
+  echo "    OLLAMA_GPU_OVERHEAD=$OLLAMA_OVERHEAD_BYTES OLLAMA_CONTEXT_LENGTH=2048 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 ollama serve &"
   echo "    ollama pull $LLM_MODEL"
   echo ""
   echo "  Option B — llama.cpp llama-server (capped layers + gentle prefill micro-batches):"
@@ -201,8 +201,8 @@ if [[ -z "$LLM_URL" ]]; then
     LLM_MODEL="Qwen3.5-9B-Q4_K_M"
     echo "[auto-detect] Found llama-server on 127.0.0.1:18080"
   elif curl -sf --max-time 2 "http://127.0.0.1:11434/api/tags" >/dev/null 2>&1; then
-    LLM_URL="http://127.0.0.1:11434/v1/chat/completions"
-    echo "[auto-detect] Found Ollama on 127.0.0.1:11434 (model: $LLM_MODEL)"
+    LLM_URL="http://127.0.0.1:11434/api/chat"
+    echo "[auto-detect] Found Ollama on 127.0.0.1:11434 (native /api/chat, model: $LLM_MODEL)"
   elif curl -sf --max-time 2 "http://127.0.0.1:8080/health" >/dev/null 2>&1; then
     LLM_URL="http://127.0.0.1:8080/v1/chat/completions"
     LLM_MODEL="Qwen3.5-9B-Q4_K_M"

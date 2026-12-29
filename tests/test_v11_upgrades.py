@@ -851,6 +851,79 @@ def test_gpu_load_governor_and_launcher_cap() -> None:
         timeout=10,
     )
     assert "OLLAMA_GPU_OVERHEAD=" in printed.stdout
+    assert "OLLAMA_CONTEXT_LENGTH=2048" in printed.stdout
     assert "OLLAMA_NUM_PARALLEL=1" in printed.stdout
     assert "-c 2048 -np 1 -b 256 -ub 128" in printed.stdout
 
+
+def test_ollama_native_api_chat_and_reasoning_effort_fallback() -> None:
+    import http.server
+    import threading
+
+    from loopback_hl.llm import OpenAICompatibleClient
+
+    seen_bodies: list[dict[str, object]] = []
+
+    class _MockOllamaAndStrictHandler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            raw = self.rfile.read(int(self.headers.get("Content-Length", "0"))).decode("utf-8")
+            req = json.loads(raw)
+            seen_bodies.append(req)
+            if self.path == "/api/chat":
+                msg_obj = {"role": "assistant", "content": "def policy(obs):\n    return [0.0]\n"}
+                body = json.dumps(
+                    {
+                        "message": msg_obj,
+                        "prompt_eval_count": 30,
+                        "eval_count": 10,
+                    }
+                ).encode("utf-8")
+                self.send_response(200)
+            elif "reasoning_effort" in req:
+                body = b'{"error":"unknown field reasoning_effort"}'
+                self.send_response(400)
+            else:
+                ch_obj = [{"message": {"content": "def policy(obs):\n    return [1.0]\n"}}]
+                body = json.dumps(
+                    {
+                        "choices": ch_obj,
+                        "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+                    }
+                ).encode("utf-8")
+                self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _MockOllamaAndStrictHandler)
+    thr = threading.Thread(target=srv.serve_forever, daemon=True)
+    thr.start()
+    try:
+        c_native = OpenAICompatibleClient(
+            f"http://127.0.0.1:{srv.server_port}/api/chat",
+            model="qwen3.5:9b",
+            enable_thinking=False,
+        )
+        out1 = c_native.complete("hi")
+        assert "return [0.0]" in out1
+        assert seen_bodies[0]["think"] is False
+        opts = seen_bodies[0]["options"]
+        assert isinstance(opts, dict) and opts["num_ctx"] == 2048
+        assert c_native.calls[-1].total_tokens == 40
+
+        c_strict = OpenAICompatibleClient(
+            f"http://127.0.0.1:{srv.server_port}/v1/chat/completions",
+            model="qwen3.5:9b",
+            enable_thinking=False,
+        )
+        out2 = c_strict.complete("hi")
+        assert "return [1.0]" in out2
+        assert "reasoning_effort" in seen_bodies[1]
+        assert "reasoning_effort" not in seen_bodies[2]
+    finally:
+        srv.shutdown()
+        srv.server_close()
