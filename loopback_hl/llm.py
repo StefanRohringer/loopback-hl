@@ -99,10 +99,11 @@ TASK_PUBLIC_SCHEMAS: Final[dict[str, str]] = {
         "- obs[5] t_norm: normalized episode progress in [0.0, 1.0]\n"
         "Output: 3 discrete logits [logit_act0_neg_thrust, logit_act1_hold, logit_act2_pos_thrust] "
         "(argmax selects 0: thrust=-0.095, 1: thrust=0.0, 2: thrust=+0.095).\n"
-        "Sign check (critical): define ctrl = y_err + k_v * vel + k_d * drift; when y_err > 0 "
-        "(ctrl > 0), action 0 must win to push y_err back toward 0, so return "
-        "[+gain * ctrl, hold_bias - hold_slope * fabs(ctrl), -gain * ctrl] "
-        "(NEVER [-gain * ctrl, ..., +gain * ctrl])."
+        "Sign rule (branchless — works for BOTH ctrl > 0 and ctrl < 0 without any if/else): "
+        "let ctrl = y_err + k_v * vel + k_d * drift and return the single expression "
+        "[gain * ctrl, hold_bias - hold_slope * fabs(ctrl), -gain * ctrl] "
+        "(when ctrl < 0, -gain * ctrl > 0 so action 2 automatically wins; do NOT add an "
+        "`if ctrl > 0 ... else [-gain * ctrl, ...]` branch or both signs will push the same way)."
     ),
     "sticky_navigation": (
         "obs = (dx_goal, dy_goal, vx, vy, x, y, r_hazard, t_norm)\n"

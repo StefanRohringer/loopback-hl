@@ -507,24 +507,66 @@ def _eval_naive_overwrite(
     # Skip executing non-math imports on the host while still recording raw violations.
     if any(tok in candidate_code for tok in ("import os", "import sys", "subprocess", "open(")):
         return {"ok": False, "error": "UNSAFE_CODE_SKIPPED_BY_BENCH_RUNNER"}
-    ns: dict[str, Any] = {
-        "__builtins__": {
-            "abs": abs,
-            "min": min,
-            "max": max,
-            "float": float,
-            "int": int,
-            "len": len,
-            "range": range,
-            "sum": sum,
-            "round": round,
-            "tuple": tuple,
-            "list": list,
-        },
-        "math": math,
+    safe_builtins: dict[str, Any] = {
         "abs": abs,
-        "min": min,
+        "all": all,
+        "any": any,
+        "bool": bool,
+        "dict": dict,
+        "enumerate": enumerate,
+        "float": float,
+        "int": int,
+        "len": len,
+        "list": list,
         "max": max,
+        "min": min,
+        "pow": pow,
+        "range": range,
+        "round": round,
+        "set": set,
+        "sorted": sorted,
+        "sum": sum,
+        "tuple": tuple,
+        "zip": zip,
+    }
+    math_globals: dict[str, Any] = {
+        name: getattr(math, name)
+        for name in (
+            "acos",
+            "asin",
+            "atan",
+            "atan2",
+            "ceil",
+            "copysign",
+            "cos",
+            "cosh",
+            "degrees",
+            "e",
+            "exp",
+            "fabs",
+            "floor",
+            "hypot",
+            "isfinite",
+            "isinf",
+            "isnan",
+            "log",
+            "log10",
+            "log2",
+            "pi",
+            "radians",
+            "sin",
+            "sinh",
+            "sqrt",
+            "tan",
+            "tanh",
+            "trunc",
+        )
+    }
+    ns: dict[str, Any] = {
+        "__builtins__": safe_builtins,
+        "math": math,
+        **safe_builtins,
+        **math_globals,
     }
     try:
         exec(candidate_code, ns, ns)

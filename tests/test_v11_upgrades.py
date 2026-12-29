@@ -1161,3 +1161,25 @@ def test_live_candidate_selection_uses_distinct_seeds_deduplicates_and_aligns_si
     assert "WARNING:" in warn_prompt
     assert "repeated the current best policy unchanged" in warn_prompt
 
+
+def test_naive_overwrite_exposes_promised_math_builtins() -> None:
+    from benchmarks.verify_v11_live_qwen import _eval_naive_overwrite
+    from loopback_hl.llm import TASK_PUBLIC_SCHEMAS
+
+    spec = get_task("sticky_navigation")
+    auditor = PerturbationAuditor(spec)
+    code = (
+        "def policy(obs):\n"
+        "    dx, dy = obs[0], obs[1]\n"
+        "    vx, vy = obs[2], obs[3]\n"
+        "    norm_pos = max(0.05, hypot(dx, dy))\n"
+        "    ux = tanh(1.5 * dx / norm_pos) - 1.8 * vx\n"
+        "    uy = tanh(1.5 * dy / norm_pos) - 1.8 * vy\n"
+        "    return [ux, uy]\n"
+    )
+    res = _eval_naive_overwrite(spec, code, "policy", train_seed=0, auditor=auditor)
+    assert res["ok"] is True, res
+    assert isinstance(res["train_score"], float)
+    assert "branchless" in TASK_PUBLIC_SCHEMAS["quantized_corridor"]
+
+
