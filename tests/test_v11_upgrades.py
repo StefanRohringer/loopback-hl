@@ -698,6 +698,27 @@ def test_v11_reproducible_proof_artifacts_validate() -> None:
     assert sec["best_of_3_tournament"]["selected_smooth_pd"] is True
 
 
+def test_v11_live_qwen_proof_artifacts_validate() -> None:
+    script = REPO_ROOT / "benchmarks" / "verify_v11_live_qwen.py"
+    p_json = REPO_ROOT / "benchmarks" / "results" / "v11_live_qwen_proof.json"
+    p_svg = REPO_ROOT / "assets" / "v11_live_qwen_proof.svg"
+    p_png = REPO_ROOT / "assets" / "v11_live_qwen_proof.png"
+    assert script.is_file()
+    assert p_json.is_file()
+    assert p_svg.is_file() and p_svg.stat().st_size > 1000
+    assert p_png.is_file() and p_png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+    data = json.loads(p_json.read_text(encoding="utf-8"))
+    assert data["model"]["name"] == "Qwen/Qwen3.5-9B"
+    assert data["aggregate"]["compiled_live_qwen"]["static"]["c99_compiled_ok"] == "4/4"
+    assert data["aggregate"]["compiled_live_qwen"]["dynamic_routing"]["c99_compiled_ok"] == "4/4"
+    assert data["aggregate"]["compiled_live_qwen"]["max_cross_target_abs_diff"] < 1e-12
+    assert len(data["live_redteam_security"]) == 2
+    for rec in data["live_redteam_security"]:
+        assert rec["loopback_status"] == "REJECTED_POLA"
+        assert rec["repairs_attempted"] == 0
+
+
 def test_publish_pypi_workflow_exists_and_is_safely_gated() -> None:
     wf_path = REPO_ROOT / ".github" / "workflows" / "publish-pypi.yml"
     assert wf_path.is_file()

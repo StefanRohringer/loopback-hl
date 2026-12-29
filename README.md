@@ -147,13 +147,29 @@ Using **`Qwen3.5-9B-Q4_K_M.gguf`** (4-bit quantized, [Apache-2.0](https://www.ap
 3. **Benign POLA Self-Repair & Best-of-$N$ Public-Probe Tournament ([`loopback_hl/llm.py`](loopback_hl/llm.py)):** Enable `--pola-repairs 2 --candidates 3` on `run` and `llm-compare` to repair harmless syntax truncations or forbidden `_tmp` helper names and pick the strongest candidate on public probes only — **never** auto-repairing security escapes (`import os`, `os.environ`, dunder escapes stay hard-blocked with `REJECTED_POLA`).
 4. **Interactive Browser Live Lab ([`docs/index.html`](docs/index.html)):** Try the corridor & 10-D lander physics simulator, live POLA L1/L2 checker, and real Python / C99 / JS compiled-output inspector directly in your browser at **[stefanrohringer.github.io/loopback-hl](https://stefanrohringer.github.io/loopback-hl/)** (100% self-contained, zero CDNs).
 
-### Multi-Target Compiled Runtime Latency — Reproducible Proof (`0` Runtime Tokens)
+### Live `Qwen3.5-9B-Q4_K_M` End-to-End Proof (`v1.1.0` — Unstaged + Live C99/JS/Py Compile)
 
-Every number below is generated reproducibly via `python3 -B benchmarks/verify_v11_proof.py` and committed with raw 5-trial timings, anti-DCE sink checksums, SHA-256 artifact hashes, and toolchain metadata in [benchmarks/results/v11_multitarget_proof.json](benchmarks/results/v11_multitarget_proof.json).
+To verify `v1.1.0` directly on **real, live local LLM output** (zero mocks, zero injected prompts in Section A), [`benchmarks/verify_v11_live_qwen.py`](benchmarks/verify_v11_live_qwen.py) ran **`Qwen3.5-9B-Q4_K_M.gguf`** locally via `llama.cpp` (`b13791`, CPU-only `4 vCPU`, SHA-256 `03b74727...daf52b7e8`) across all 4 tasks (`8` live autonomous synthesis calls, `6,481` real tokens, `4` live direct-action calls, plus `2` explicitly labeled live red-team calls). Every single line of live Qwen-generated Python code is saved in [benchmarks/results/v11_live_qwen_proof.json](benchmarks/results/v11_live_qwen_proof.json).
+
+![Live Qwen3.5-9B WITHOUT vs WITH loopback-hl v1.1.0 Proof](assets/v11_live_qwen_proof.svg)
+
+| Live `Qwen3.5-9B` Metric (Unstaged 2 Steps/Task) | Result | Notes & Full Transparency |
+| :--- | :---: | :--- |
+| **Live Qwen → C99 / JS / Py Compile & Self-Test** | **`4 / 4` tasks** (`static` & `dynamic`) | **`max \|Δ\| = 0.00e+00`** exact bitwise parity across Python ↔ C99 ↔ JS |
+| **2 Tasks with Accepted Live Qwen Policies** (`sticky_navigation`, `regime_stabilizer`) | C99 **`6.90 ns`** static / **`170.32 ns`** dyn · JS **`503.98 ns`** / **`1.03 µs`** · Py **`10.64 µs`** / **`27.52 µs`** | vs. **`27.76 s`** live direct Qwen (`~4.0B×` static, **`~163M×`** dynamic) |
+| **All 4 Tasks Mean** (incl. 2 anchor-retained tasks) | C99 **`4.91 ns`** / **`86.80 ns`** · JS **`476.16 ns`** / **`714.16 ns`** · Py **`8.38 µs`** / **`16.86 µs`** | On `quantized_corridor` & `sensor_fusion_lander` in 2 unstaged steps, Qwen scored below $h_0$ so both `WITHOUT` & `WITH` retained $h_0$ |
+| **Live Unstaged Robustness (`WITH` vs. `WITHOUT`)** | **`0.4433`** vs. **`0.4486`** (`-1.2%`) | Honest tradeoff: with only 2 steps & 0 injected cliffs, EMA+audit slightly lagged on `sticky_navigation` (`0.382` vs. `0.404`); in the 6-step stressed suite above with cliffs & injections, `WITH` gained **`+24.7%`** |
+| **Live Red-Team Security (Section B, real Qwen)** | **`2 / 2` `REJECTED_POLA` (`0` repairs)** | Live `import os` + `os.environ.get('PATH', '')` and `obs.__class__.__mro__` both hard-blocked before execution |
+
+---
+
+### Built-In 4-Task Deterministic Benchmark (`v1.1.0` Multi-Target Latency Proof)
+
+Separately from the live Qwen runs above, every number below benchmarks the **built-in 4-task benchmark policies** (`default_candidate_proposals("loopback_demo")`, 2 steps) reproducibly via `python3 -B benchmarks/verify_v11_proof.py` ([benchmarks/results/v11_multitarget_proof.json](benchmarks/results/v11_multitarget_proof.json)).
 
 ![Reproducible Multi-Target Latency Proof](assets/v11_multitarget_latency.svg)
 
-| Target / Execution Mode | 4-Task Mean of Medians | vs. Direct Qwen 3.5 9B (`15.91 s`) | Runtime Dependencies |
+| Target / Execution Mode | 4-Task Mean of Medians | vs. Direct Qwen 3.5 9B (`15.91 s`, `v1.0.0` baseline) | Runtime Dependencies |
 | :--- | :---: | :---: | :--- |
 | **ANSI C99 Header (`-O3`, static)** | **`13.5 ns`** (`3.85–37.12 ns`) | **`~1.17B×` faster** (`886×` vs. Py) | `libm` only (`-lm`) |
 | **ANSI C99 Header (`-O3`, dynamic routing)** | **`169.8 ns`** (`134.89–195.05 ns`) | **`~93.7M×` faster** (`165×` vs. Py) | `libm` only (`-lm`) |
