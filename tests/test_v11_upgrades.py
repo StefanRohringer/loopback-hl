@@ -727,3 +727,130 @@ def test_publish_pypi_workflow_exists_and_is_safely_gated() -> None:
     assert "pypa/gh-action-pypi-publish@release/v1" in text
     assert "id-token: write" in text
     assert "skip-existing: true" in text
+
+
+def test_gpu_load_governor_and_launcher_cap() -> None:
+    import http.server
+    import threading
+
+    from benchmarks.verify_v11_live_qwen import GPULoadGovernor, _GovernedLLMClient
+
+    sleeps: list[float] = []
+    samples = [
+        {
+            "available": True,
+            "backend": "nvidia-smi",
+            "util_pct": 88.0,
+            "vram_used_mib": 6800.0,
+            "vram_total_mib": 8192.0,
+            "vram_pct": 83.01,
+            "temp_c": 79.0,
+            "power_w": 170.0,
+            "power_limit_w": 200.0,
+            "power_pct": 85.0,
+        },
+        {
+            "available": True,
+            "backend": "nvidia-smi",
+            "util_pct": 42.0,
+            "vram_used_mib": 6200.0,
+            "vram_total_mib": 8192.0,
+            "vram_pct": 75.68,
+            "temp_c": 71.0,
+            "power_w": 140.0,
+            "power_limit_w": 200.0,
+            "power_pct": 70.0,
+        },
+    ]
+    idx = 0
+
+    def fake_sampler() -> dict[str, object]:
+        nonlocal idx
+        cur = samples[min(idx, len(samples) - 1)]
+        idx += 1
+        return cur
+
+    gov = GPULoadGovernor(
+        max_gpu_pct=80.0,
+        max_gpu_temp_c=78.0,
+        sampler=fake_sampler,
+        sleeper=lambda s: sleeps.append(s),
+    )
+    assert math.isclose(gov.compute_duty_cooldown_s(1.0), 0.25, rel_tol=1e-9)
+    # First sample has 83.01% VRAM -> emits warning (non-strict)
+    gov.preflight_check()
+    assert gov.vram_warnings == 1
+
+    # Strict mode raises RuntimeError when VRAM > 80%
+    strict_gov = GPULoadGovernor(
+        max_gpu_pct=80.0,
+        strict_vram=True,
+        sampler=lambda: samples[0],
+        sleeper=lambda s: None,
+    )
+    with pytest.raises(RuntimeError, match="exceeding 80% target"):
+        strict_gov.preflight_check()
+
+    # Verify _GovernedLLMClient keeps recorded call latency unpadded while sleeping 0.25 * busy_s
+    class _FastHandler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            _ = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            content = "```python\ndef policy(obs):\n    return [0.0]\n```"
+            body = json.dumps(
+                {
+                    "choices": [{"message": {"content": content}}],
+                    "usage": {"prompt_tokens": 12, "completion_tokens": 8, "total_tokens": 20},
+                }
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            return
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _FastHandler)
+    thr = threading.Thread(target=srv.serve_forever, daemon=True)
+    thr.start()
+    try:
+        idx = 0  # Trigger 1 sensor throttle on first sample (88% util, 79C), then cool on second
+        sleeps.clear()
+        client = _GovernedLLMClient(
+            gov,
+            f"http://127.0.0.1:{srv.server_port}/v1/chat/completions",
+            model="qwen3.5:9b",
+        )
+        out = client.complete("synthesize")
+        assert "def policy" in out
+        assert len(client.calls) == 1
+        busy = client.calls[-1].latency_s
+        assert busy < 0.25
+        summary = gov.summary()
+        assert summary["calls_governed"] == 1
+        assert summary["sensor_throttles_triggered"] == 1
+        assert summary["achieved_client_duty_cycle_pct"] <= 80.0
+        assert math.isclose(
+            summary["total_duty_cooldown_s"], round(busy * 0.25, 4), abs_tol=1e-3
+        )
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    # Verify launcher script bash syntax & --print-server-cmd output
+    bash_bin = shutil.which("bash")
+    assert bash_bin is not None
+    script_p = REPO_ROOT / "scripts" / "run_gpu_benchmark.sh"
+    subprocess.run([bash_bin, "-n", str(script_p)], check=True, timeout=10)
+    printed = subprocess.run(
+        [bash_bin, str(script_p), "--print-server-cmd"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+    )
+    assert "OLLAMA_GPU_OVERHEAD=" in printed.stdout
+    assert "OLLAMA_NUM_PARALLEL=1" in printed.stdout
+    assert "-c 2048 -np 1 -b 256 -ub 128" in printed.stdout
+

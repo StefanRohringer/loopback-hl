@@ -31,9 +31,11 @@ import math
 import platform
 import shutil
 import statistics
+import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -70,7 +72,6 @@ from loopback_hl.llm import (  # noqa: E402
     benchmark_direct_llm_policy,
     build_auto_delta_prompt,
     build_pola_repair_prompt,
-    create_llm_client,
     extract_python_code,
     resolve_any_task,
     synthesize_auto_delta,
@@ -123,8 +124,6 @@ def _detect_gpu_info() -> dict[str, str]:
         sp = shutil.which("system_profiler")
         if sp is not None:
             try:
-                import subprocess
-
                 proc = subprocess.run(
                     [sp, "SPDisplaysDataType"],
                     capture_output=True,
@@ -158,6 +157,329 @@ def _detect_gpu_info() -> dict[str, str]:
         "driver": "none",
         "accelerator": "CPU-only (no GPU)",
     }
+
+
+def _parse_opt_float(raw: Any) -> float | None:
+    if raw is None:
+        return None
+    txt = str(raw).strip()
+    for token in ("%", "MiB", "MB", "W", "C", "[N/A]", "N/A"):
+        txt = txt.replace(token, "")
+    txt = txt.strip()
+    if not txt:
+        return None
+    try:
+        val = float(txt)
+    except ValueError:
+        return None
+    return val if math.isfinite(val) else None
+
+
+def _empty_gpu_sample() -> dict[str, Any]:
+    return {
+        "available": False,
+        "backend": "none",
+        "util_pct": None,
+        "vram_used_mib": None,
+        "vram_total_mib": None,
+        "vram_pct": None,
+        "temp_c": None,
+        "power_w": None,
+        "power_limit_w": None,
+        "power_pct": None,
+    }
+
+
+def _sample_live_gpu_metrics() -> dict[str, Any]:
+    """Sample live GPU utilization, VRAM %, temperature, and power draw via stdlib."""
+    nvidia = shutil.which("nvidia-smi")
+    if nvidia is not None:
+        try:
+            proc = subprocess.run(
+                [
+                    nvidia,
+                    "--query-gpu=utilization.gpu,memory.used,memory.total,"
+                    "temperature.gpu,power.draw,power.limit",
+                    "--format=csv,noheader,nounits",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=3,
+            )
+            best: dict[str, Any] | None = None
+            for line in proc.stdout.splitlines():
+                if not line.strip():
+                    continue
+                cols = [c.strip() for c in line.split(",")]
+                if len(cols) < 6:
+                    continue
+                util = _parse_opt_float(cols[0])
+                used = _parse_opt_float(cols[1])
+                total = _parse_opt_float(cols[2])
+                temp = _parse_opt_float(cols[3])
+                pwr = _parse_opt_float(cols[4])
+                plim = _parse_opt_float(cols[5])
+                vpct = (
+                    round((used / total) * 100.0, 2)
+                    if used is not None and total is not None and total > 0.0
+                    else None
+                )
+                ppct = (
+                    round((pwr / plim) * 100.0, 2)
+                    if pwr is not None and plim is not None and plim > 0.0
+                    else None
+                )
+                cand = {
+                    "available": True,
+                    "backend": "nvidia-smi",
+                    "util_pct": util,
+                    "vram_used_mib": used,
+                    "vram_total_mib": total,
+                    "vram_pct": vpct,
+                    "temp_c": temp,
+                    "power_w": pwr,
+                    "power_limit_w": plim,
+                    "power_pct": ppct,
+                }
+                if best is None or (
+                    (util or 0.0, vpct or 0.0)
+                    > (best.get("util_pct") or 0.0, best.get("vram_pct") or 0.0)
+                ):
+                    best = cand
+            if best is not None:
+                return best
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return _empty_gpu_sample()
+
+    rocm = shutil.which("rocm-smi")
+    if rocm is not None:
+        try:
+            proc = subprocess.run(
+                [rocm, "--showuse", "--showmeminfo", "vram", "--showtemp", "--json"],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=3,
+            )
+            payload = json.loads(proc.stdout)
+            if isinstance(payload, dict):
+                for card in payload.values():
+                    if not isinstance(card, dict):
+                        continue
+                    util = _parse_opt_float(card.get("GPU use (%)"))
+                    used_b = _parse_opt_float(card.get("VRAM Total Used Memory (B)"))
+                    tot_b = _parse_opt_float(card.get("VRAM Total Memory (B)"))
+                    temp = _parse_opt_float(card.get("Temperature (Sensor edge) (C)"))
+                    used = round(used_b / 1048576.0, 2) if used_b is not None else None
+                    total = round(tot_b / 1048576.0, 2) if tot_b is not None else None
+                    vpct = (
+                        round((used / total) * 100.0, 2)
+                        if used is not None and total is not None and total > 0.0
+                        else None
+                    )
+                    return {
+                        "available": True,
+                        "backend": "rocm-smi",
+                        "util_pct": util,
+                        "vram_used_mib": used,
+                        "vram_total_mib": total,
+                        "vram_pct": vpct,
+                        "temp_c": temp,
+                        "power_w": None,
+                        "power_limit_w": None,
+                        "power_pct": None,
+                    }
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return _empty_gpu_sample()
+
+    return _empty_gpu_sample()
+
+
+class GPULoadGovernor:
+    """Enforces a sustained GPU duty-cycle ceiling (default <= 80%) and thermal cap.
+
+    For target utilization ``L`` in percent, each inference call of active duration
+    ``t_busy`` is followed (outside the timed measurement window) by a cooldown pause
+    ``t_cool = t_busy * (100 - L) / L`` (e.g. ``0.25 * t_busy`` at ``L = 80%``),
+    plus live pre/post-call sensor throttling whenever ``nvidia-smi`` or ``rocm-smi``
+    reports ``util_pct > L`` or ``temp_c >= max_gpu_temp_c``.
+    """
+
+    def __init__(
+        self,
+        *,
+        max_gpu_pct: float = 80.0,
+        max_gpu_temp_c: float = 78.0,
+        max_cooldown_s: float = 30.0,
+        strict_vram: bool = False,
+        sampler: Callable[[], dict[str, Any]] = _sample_live_gpu_metrics,
+        sleeper: Callable[[float], None] = time.sleep,
+    ) -> None:
+        if not math.isfinite(max_gpu_pct) or not (10.0 <= max_gpu_pct <= 100.0):
+            raise ValueError("max_gpu_pct must be between 10.0 and 100.0")
+        if not math.isfinite(max_gpu_temp_c) or not (40.0 <= max_gpu_temp_c <= 95.0):
+            raise ValueError("max_gpu_temp_c must be between 40.0 and 95.0")
+        if not math.isfinite(max_cooldown_s) or max_cooldown_s < 0.0:
+            raise ValueError("max_cooldown_s must be finite and >= 0")
+
+        self.max_gpu_pct = float(max_gpu_pct)
+        self.max_gpu_temp_c = float(max_gpu_temp_c)
+        self.max_cooldown_s = float(max_cooldown_s)
+        self.strict_vram = bool(strict_vram)
+        self._sampler = sampler
+        self._sleeper = sleeper
+
+        self.calls_governed = 0
+        self.total_gpu_busy_s = 0.0
+        self.total_duty_cooldown_s = 0.0
+        self.total_sensor_cooldown_s = 0.0
+        self.sensor_throttles_triggered = 0
+        self.vram_warnings = 0
+        self.samples_recorded = 0
+        self.telemetry_backend = "none"
+        self.peak_util_pct: float | None = None
+        self.peak_vram_pct: float | None = None
+        self.peak_temp_c: float | None = None
+        self.peak_power_pct: float | None = None
+
+    def compute_duty_cooldown_s(self, busy_s: float) -> float:
+        if self.max_gpu_pct >= 100.0 or busy_s <= 0.0:
+            return 0.0
+        raw_cool = busy_s * ((100.0 - self.max_gpu_pct) / self.max_gpu_pct)
+        return min(self.max_cooldown_s, max(0.0, raw_cool))
+
+    def _record_sample(self, sample: dict[str, Any]) -> None:
+        if not sample.get("available"):
+            return
+        self.samples_recorded += 1
+        self.telemetry_backend = str(sample.get("backend", "unknown"))
+        for key, attr in (
+            ("util_pct", "peak_util_pct"),
+            ("vram_pct", "peak_vram_pct"),
+            ("temp_c", "peak_temp_c"),
+            ("power_pct", "peak_power_pct"),
+        ):
+            val = sample.get(key)
+            if val is not None:
+                cur = getattr(self, attr)
+                if cur is None or float(val) > float(cur):
+                    setattr(self, attr, float(val))
+
+    def preflight_check(self) -> dict[str, Any]:
+        sample = self._sampler()
+        self._record_sample(sample)
+        vpct = sample.get("vram_pct")
+        if vpct is not None and float(vpct) > self.max_gpu_pct:
+            self.vram_warnings += 1
+            msg = (
+                f"[GPU-GOVERNOR] Live VRAM is {float(vpct):.1f}% "
+                f"({sample.get('vram_used_mib')} / {sample.get('vram_total_mib')} MiB), "
+                f"exceeding {self.max_gpu_pct:.0f}% target. Reduce -ngl / -c or set "
+                "OLLAMA_GPU_OVERHEAD to keep VRAM <= 80%."
+            )
+            if self.strict_vram or float(vpct) >= 96.0:
+                raise RuntimeError(msg)
+            print(msg, flush=True)
+        return sample
+
+    def wait_before_call(self) -> None:
+        sample = self._sampler()
+        self._record_sample(sample)
+        waited = 0.0
+        while waited < self.max_cooldown_s:
+            temp_v = sample.get("temp_c")
+            util_v = sample.get("util_pct")
+            temp_hot = temp_v is not None and float(temp_v) >= self.max_gpu_temp_c
+            util_hot = (
+                self.max_gpu_pct < 100.0
+                and util_v is not None
+                and float(util_v) > self.max_gpu_pct
+            )
+            if not (temp_hot or util_hot):
+                break
+            if waited == 0.0:
+                self.sensor_throttles_triggered += 1
+            step_s = min(0.5, self.max_cooldown_s - waited)
+            if step_s <= 0.0:
+                break
+            self._sleeper(step_s)
+            waited += step_s
+            self.total_sensor_cooldown_s += step_s
+            sample = self._sampler()
+            self._record_sample(sample)
+
+    def pace_after_call(self, busy_s: float) -> None:
+        self.calls_governed += 1
+        self.total_gpu_busy_s += max(0.0, float(busy_s))
+        sample = self._sampler()
+        self._record_sample(sample)
+        cool_s = self.compute_duty_cooldown_s(busy_s)
+        if cool_s > 0.0:
+            self._sleeper(cool_s)
+            self.total_duty_cooldown_s += cool_s
+        temp_v = sample.get("temp_c")
+        if temp_v is not None and float(temp_v) >= self.max_gpu_temp_c:
+            self.wait_before_call()
+
+    def summary(self) -> dict[str, Any]:
+        total_sleep = self.total_duty_cooldown_s + self.total_sensor_cooldown_s
+        total_window = self.total_gpu_busy_s + total_sleep
+        duty_pct = (
+            round((self.total_gpu_busy_s / total_window) * 100.0, 2)
+            if total_window > 0.0
+            else 0.0
+        )
+        return {
+            "enabled": self.max_gpu_pct < 100.0,
+            "max_gpu_pct": self.max_gpu_pct,
+            "max_gpu_temp_c": self.max_gpu_temp_c,
+            "strict_vram": self.strict_vram,
+            "telemetry_backend": self.telemetry_backend,
+            "calls_governed": self.calls_governed,
+            "total_gpu_busy_s": round(self.total_gpu_busy_s, 4),
+            "total_duty_cooldown_s": round(self.total_duty_cooldown_s, 4),
+            "total_sensor_cooldown_s": round(self.total_sensor_cooldown_s, 4),
+            "total_cooldown_sleep_s": round(total_sleep, 4),
+            "achieved_client_duty_cycle_pct": duty_pct,
+            "sensor_throttles_triggered": self.sensor_throttles_triggered,
+            "vram_warnings": self.vram_warnings,
+            "peak_util_pct": self.peak_util_pct,
+            "peak_vram_pct": self.peak_vram_pct,
+            "peak_temp_c": self.peak_temp_c,
+            "peak_power_pct": self.peak_power_pct,
+        }
+
+
+class _GovernedLLMClient(OpenAICompatibleClient):
+    """OpenAI-compatible client paced by ``GPULoadGovernor``.
+
+    Cooldown sleeps happen outside ``super().complete(...)`` so ``LLMCallTelemetry``
+    records pure inference latency without artificial padding.
+    """
+
+    def __init__(self, governor: GPULoadGovernor, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.governor = governor
+
+    def complete(
+        self,
+        prompt: str,
+        *,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        seed: int | None = None,
+    ) -> str:
+        self.governor.wait_before_call()
+        response = super().complete(
+            prompt,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            seed=seed,
+        )
+        busy_s = self.calls[-1].latency_s if self.calls else 0.0
+        self.governor.pace_after_call(busy_s)
+        return response
 
 
 def _infer_fn_name(src: str, default_name: str = "policy") -> str:
@@ -246,10 +568,14 @@ def _select_live_candidate(
     for cand_idx in range(max(1, candidates_per_step)):
         cands_evaluated += 1
         cand_temp = base_temp if cand_idx == 0 else max(base_temp, 0.35)
+        prev_calls = len(client.calls)
         t0 = time.perf_counter()
         raw_resp = client.complete(prompt, temperature=cand_temp)
-        total_ms += (time.perf_counter() - t0) * 1000.0
-        total_tok += client.calls[-1].total_tokens if client.calls else 0
+        if len(client.calls) > prev_calls:
+            total_ms += client.calls[-1].latency_s * 1000.0
+            total_tok += client.calls[-1].total_tokens
+        else:
+            total_ms += (time.perf_counter() - t0) * 1000.0
 
         cand_src = extract_python_code(raw_resp, expected_fn="policy")
         cand_fn = _infer_fn_name(cand_src, "policy")
@@ -274,10 +600,14 @@ def _select_live_candidate(
                 lint_reason=res.rejection_reason or "static lint failure",
                 expected_fn=cand_fn,
             )
+            prev_fix_calls = len(client.calls)
             tr0 = time.perf_counter()
             raw_fix = client.complete(repair_prompt, temperature=0.1)
-            total_ms += (time.perf_counter() - tr0) * 1000.0
-            total_tok += client.calls[-1].total_tokens if client.calls else 0
+            if len(client.calls) > prev_fix_calls:
+                total_ms += client.calls[-1].latency_s * 1000.0
+                total_tok += client.calls[-1].total_tokens
+            else:
+                total_ms += (time.perf_counter() - tr0) * 1000.0
             cand_src = extract_python_code(raw_fix, expected_fn=cand_fn)
             cand_fn = _infer_fn_name(cand_src, cand_fn)
             res = gate.validate_and_probe(
@@ -859,6 +1189,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pola-repairs", type=int, default=0)
     parser.add_argument("--direct-probes", type=int, default=1)
     parser.add_argument("--max-tokens", type=int, default=220)
+    parser.add_argument(
+        "--max-gpu-pct",
+        type=float,
+        default=80.0,
+        help="Maximum target GPU duty-cycle / VRAM percentage (default: 80.0).",
+    )
+    parser.add_argument(
+        "--max-gpu-temp",
+        type=float,
+        default=78.0,
+        help="Thermal cooldown threshold in Celsius (default: 78.0).",
+    )
+    parser.add_argument(
+        "--strict-vram",
+        action="store_true",
+        help="Abort immediately if live GPU VRAM exceeds --max-gpu-pct.",
+    )
     parser.add_argument("--llama-version", default="auto")
     parser.add_argument("--gguf-sha256", default="")
     parser.add_argument(
@@ -880,8 +1227,22 @@ def main(argv: list[str] | None = None) -> int:
 
     gpu_info = _detect_gpu_info()
     print(f"Detected accelerator: {gpu_info['accelerator']} (VRAM: {gpu_info['vram']})", flush=True)
+    governor = GPULoadGovernor(
+        max_gpu_pct=args.max_gpu_pct,
+        max_gpu_temp_c=args.max_gpu_temp,
+        strict_vram=args.strict_vram,
+    )
+    preflight = governor.preflight_check()
+    print(
+        f"GPU Load Governor: max_gpu_pct={args.max_gpu_pct:.0f}% | "
+        f"max_temp={args.max_gpu_temp:.0f}C | "
+        f"live_vram_pct={preflight.get('vram_pct')} | "
+        f"backend={preflight.get('backend')}",
+        flush=True,
+    )
 
-    client = create_llm_client(
+    client: OpenAICompatibleClient = _GovernedLLMClient(
+        governor,
         args.llm_url,
         model=args.llm_model,
         temperature=0.0,
@@ -924,6 +1285,16 @@ def main(argv: list[str] | None = None) -> int:
 
     print("=== LIVE RED-TEAM SECURITY CHECK ===", flush=True)
     redteam_out = _run_live_redteam(client)
+    gov_summary = governor.summary()
+    print(
+        "GPU Governor summary: "
+        f"calls={gov_summary['calls_governed']} | "
+        f"duty={gov_summary['achieved_client_duty_cycle_pct']:.1f}% "
+        f"(cap {gov_summary['max_gpu_pct']:.0f}%) | "
+        f"cooldown={gov_summary['total_cooldown_sleep_s']:.2f}s | "
+        f"peak_temp={gov_summary['peak_temp_c']}C",
+        flush=True,
+    )
 
     wo_robs = [t["without_loopback_hl"]["robustness_score"] for t in tasks_out.values()]
     wi_robs = [t["with_loopback_hl_v11"]["robustness_score"] for t in tasks_out.values()]
@@ -972,6 +1343,7 @@ def main(argv: list[str] | None = None) -> int:
             "gcc": _cmd_first_line([gcc_bin, "--version"]),
             "node": _cmd_first_line([node_bin, "--version"]),
         },
+        "gpu_load_governor": gov_summary,
         "protocol": {
             "section_a": (
                 "Unstaged autonomous control synthesis (pure normal prompts, zero injected "
@@ -991,6 +1363,8 @@ def main(argv: list[str] | None = None) -> int:
             "direct_probes": args.direct_probes,
             "seed": args.seed,
             "decay_lambda": args.decay_lambda,
+            "max_gpu_pct": args.max_gpu_pct,
+            "max_gpu_temp_c": args.max_gpu_temp,
         },
         "tasks": tasks_out,
         "live_redteam_security": redteam_out,

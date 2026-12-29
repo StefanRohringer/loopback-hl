@@ -161,14 +161,17 @@ To verify `v1.1.0` directly on **real, live local LLM output** (zero mocks, zero
 | **Live Unstaged Robustness (`WITH` vs. `WITHOUT`)** | **`0.4433`** vs. **`0.4486`** (`-1.2%`) | Honest tradeoff: with only 2 steps & 0 injected cliffs, EMA+audit slightly lagged on `sticky_navigation` (`0.382` vs. `0.404`); in the 6-step stressed suite above with cliffs & injections, `WITH` gained **`+24.7%`** |
 | **Live Red-Team Security (Section B, real Qwen)** | **`2 / 2` `REJECTED_POLA` (`0` repairs)** | Live `import os` + `os.environ.get('PATH', '')` and `obs.__class__.__mro__` both hard-blocked before execution |
 
-**Run the long GPU benchmark yourself (`8` steps × `4` tasks, Best-of-3, benign POLA repair, `5` direct GPU probes, `3` live red-team attacks):**
+**Run the long GPU benchmark yourself (`8` steps × `4` tasks, Best-of-3, benign POLA repair, `5` direct GPU probes, `3` live red-team attacks — capped at `<= 80%` GPU load by default):**
 
 ```bash
-# Auto-detects Ollama (:11434) or llama.cpp (:18080); also supports vLLM / LM Studio via --llm-url
-./scripts/run_gpu_benchmark.sh
+# Inspect auto-computed <= 80% VRAM/micro-batch server commands for Ollama or llama.cpp:
+./scripts/run_gpu_benchmark.sh --print-server-cmd
+
+# Run against an active Ollama (:11434) or llama.cpp (:18080) server with 80% GPU duty-cycle & 78 C thermal cap:
+./scripts/run_gpu_benchmark.sh --max-gpu-pct 80 --max-gpu-temp 78
 ```
 
-Outputs `benchmarks/results/v11_live_gpu_qwen_proof.json` and `assets/v11_live_gpu_qwen_proof.svg` with auto-detected NVIDIA/ROCm/Apple Metal GPU metadata, iteration curves, and exact C99/JS/Python speedups vs. live GPU Qwen.
+Outputs `benchmarks/results/v11_live_gpu_qwen_proof.json` and `assets/v11_live_gpu_qwen_proof.svg` with auto-detected NVIDIA/ROCm/Apple Metal GPU metadata, `gpu_load_governor` telemetry (unpadded inference latencies, cooldown sleep outside the timer), iteration curves, and exact C99/JS/Python speedups vs. live GPU Qwen.
 
 ---
 
