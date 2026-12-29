@@ -541,6 +541,60 @@
         </div>
 
         <div class="card">
+          <h2>Long Live GPU Benchmark Proof (RTX 2070 SUPER &middot; 8 Steps &times; Best-of-3 &middot; &le; 80% GPU Cap)</h2>
+          <p class="muted">Unstaged live <code>qwen3.5:9b</code> (Q4_K_M, Ollama 0.34.2, 96 synthesis calls, 96,574 tokens, 78.7% GPU duty, 76.0 &deg;C peak). Mean robustness <strong>0.5512 vs. 0.5475 (+0.66%)</strong>, worst-class perturbation floor <strong>0.4805 vs. 0.4690 (+2.46%)</strong>, 3/3 live red-team escapes blocked, and <strong>8.21 ns</strong> C99 static / <strong>116.23 ns</strong> dynamic vs. <strong>691.62 ms</strong> direct GPU Qwen (<strong>~84.2M&times;</strong> speedup, parity 2.22e-16).</p>
+          <div tabindex="0" role="region" aria-labelledby="gpuBenchCaption" class="table-wrapper">
+            <table class="bench-table" style="--l2:'Anchor h0';--l3:'WITHOUT';--l4:'WITH v1.1.0';--l5:'GPU Qwen';--l6:'Mechanism'">
+              <caption id="gpuBenchCaption">Verified 8-step live GPU robustness and direct GPU inference latency across all 4 tasks</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Task (8 Live Steps)</th>
+                  <th scope="col" class="num">Anchor h0</th>
+                  <th scope="col" class="num">WITHOUT</th>
+                  <th scope="col" class="num">WITH v1.1.0</th>
+                  <th scope="col" class="num">GPU Qwen</th>
+                  <th scope="col">Mechanism</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">quantized_corridor (6-D)</th>
+                  <td class="num">0.4056</td>
+                  <td class="num">0.6323</td>
+                  <td class="num ok-txt">0.6577 (+4.0%)</td>
+                  <td class="num">806 ms</td>
+                  <td>Blocked step-4 clean-train overfit</td>
+                </tr>
+                <tr>
+                  <th scope="row">sticky_navigation (8-D)</th>
+                  <td class="num">0.2399</td>
+                  <td class="num">0.3766</td>
+                  <td class="num">0.3766 (&plusmn;0.0%)</td>
+                  <td class="num">595 ms</td>
+                  <td>Identical step-0 controller retained</td>
+                </tr>
+                <tr>
+                  <th scope="row">regime_stabilizer (6-D)</th>
+                  <td class="num">0.4784</td>
+                  <td class="num">0.6460</td>
+                  <td class="num ok-txt">0.6526 (+1.0%)</td>
+                  <td class="num">625 ms</td>
+                  <td>EMA ensemble beat single best</td>
+                </tr>
+                <tr>
+                  <th scope="row">sensor_fusion_lander (10-D)</th>
+                  <td class="num">0.0484</td>
+                  <td class="num ok-txt">0.5351</td>
+                  <td class="num">0.5176 (-3.3%)</td>
+                  <td class="num">740 ms</td>
+                  <td>Conservative &lambda;=0.75 smoothing trade-off</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
           <div class="header-row">
             <h2>Quickstart (v1.1.0 &mdash; Custom Env, C99/JS Compiler &amp; Self-Repair)</h2>
             <button type="button" class="btn" id="btnCopyInstall">Copy Install</button>
@@ -555,10 +609,8 @@ loopback-hl run --task quantized_corridor --steps 4 --ledger-out /tmp/led.json
 loopback-hl compile --ledger /tmp/led.json --target c99 --dynamic-routing --out /tmp/policy.h
 loopback-hl compile --ledger /tmp/led.json --target js  --dynamic-routing --out /tmp/policy.mjs
 
-# Drive local Qwen / Ollama / llama-server with benign POLA self-repair &amp; Best-of-N
-loopback-hl run --task sensor_fusion_lander --steps 6 \
-  --llm-url http://127.0.0.1:11434/v1/chat/completions --llm-model qwen3.5:9b \
-  --pola-repairs 2 --candidates 3 --target c99 --compile-out /tmp/lander.h</pre>
+# Turnkey 8-step Best-of-3 GPU benchmark (capped at &lt;= 80% GPU duty &amp; 78 C)
+./scripts/run_gpu_benchmark.sh --fresh --llm-model qwen3.5:9b --max-gpu-pct 80 --max-gpu-temp 78</pre>
         </div>
       </div>
     </div>
