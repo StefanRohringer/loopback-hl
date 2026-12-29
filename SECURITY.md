@@ -30,7 +30,7 @@ Because Python in-process AST sandboxes are notoriously bypassable via C-level s
 
 ### Layer 2 (`L2_ast_allowlist`): Strict AST, Zero-Underscore & Attribute Allowlist
 - **Node allowlist**: Permits only pure numeric expressions, boolean logic, comparisons, conditionals, bounded `for` loops, list/dict/tuple literals, and `FunctionDef` with literal-only defaults (blocking mutable default state drift). Rejects `Import`, `ImportFrom`, `ClassDef`, `Lambda`, `Try`, `Raise`, `With`, `AsyncFunctionDef`, `Yield`, `YieldFrom`, `GeneratorExp`, `Global`, `Nonlocal`, and `Delete`.
-- **Zero-underscore rule**: Any identifier, parameter, or attribute containing `_` (single or dunder, e.g., `__class__`, `__subclasses__`, `__globals__`, `_private`) is unconditionally rejected.
+- **Zero-underscore rule**: Any leading-underscore identifier, parameter, or attribute (single or dunder, e.g., `__class__`, `__subclasses__`, `__globals__`, `_private`, or reading `_`) is unconditionally rejected; only a bare write-only throwaway target `_` in assignment/loop unpacking is permitted.
 - **Explicit attribute allowlist**: Only pure container methods in `SAFE_CONTAINER_ATTRS` (`append`, `copy`, `count`, `extend`, `get`, `index`, `items`, `keys`, `pop`, `reverse`, `sort`, `values`) are permitted. `str.format` and `str.format_map` are explicitly blocked to defeat CPython C-level format-string attribute traversal (`"{0.__class__.__mro__[1]}".format(())`).
 - **Denied names**: Reflection, I/O, and nondeterministic builtins (`eval`, `exec`, `compile`, `open`, `getattr`, `setattr`, `delattr`, `globals`, `locals`, `vars`, `dir`, `type`, `super`, `object`, `id`, `hash`, `print`, `input`, `breakpoint`, `memoryview`, `bytearray`, `bytes`) are rejected statically and omitted from the runtime namespace.
 
@@ -80,10 +80,12 @@ Because Python in-process AST sandboxes are notoriously bypassable via C-level s
 
 ---
 
-## 4. Trust Boundaries & Production Deployment Caveats
+## 4. Trust Boundaries, Research Scope & Production Deployment Caveats
 
-We disclose our security boundaries transparently:
+We disclose our research scope, security boundaries, and warranty limits transparently:
 
+- **Independent research prototype & "AS IS" warranty disclaimer**: `loopback-hl` is an independent open-source research project and reference implementation provided **"AS IS"** under the MIT License, without warranty or liability of any kind.
+- **Not certified for safety-critical physical hardware**: Compiled policies (`.py`, `.h` ANSI C99, `.mjs` JavaScript) are experimental research artifacts and are **not** certified under functional-safety standards (e.g., IEC 61508, ISO 26262, DO-178C, ISO 13849). Never deploy generated controllers on physical vehicles, aircraft, robotics, medical devices, or industrial machinery without independent formal verification, hardware-in-the-loop qualification, and hardware safety interlocks.
 - **Application-level defense-in-depth, not a kernel hypervisor**: While `POLAGate` combines AST verification, attenuated builtins, `sys.addaudithook`, `python3 -I -S -B` process isolation, POSIX `setrlimit`, and best-effort Linux `unshare`/`seccomp-bpf`, kernel primitives such as unprivileged user namespaces or `seccomp` may be unavailable on macOS, Windows, or restricted container hosts.
 - **High-assurance multi-tenant deployments**: If you expose `loopback-hl` to untrusted external internet users or adversarial third-party LLM agents at scale, run the worker or entire harness inside a dedicated OS/VM isolation boundary such as **gVisor (`runsc`)**, **Firecracker microVMs**, **Kata Containers**, or a locked-down **Docker / OCI container** with `--network=none`, read-only rootfs, and dropped Linux capabilities (`--cap-drop=ALL`).
 - **Compiled policy artifacts**: Standalone files emitted by `loopback_hl.compiler.compile_policy` contain only already-gated pure-math `anchor_h0` and `ACCEPTED` `delta_i` functions plus SHA-256 provenance manifests (`PROVENANCE_MANIFEST`). Never hand-edit compiled policy files without re-verifying their provenance hashes and running `python3 -I <policy.py> --self-test`.
