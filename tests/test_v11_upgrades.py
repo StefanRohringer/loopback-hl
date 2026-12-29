@@ -1183,3 +1183,32 @@ def test_naive_overwrite_exposes_promised_math_builtins() -> None:
     assert "branchless" in TASK_PUBLIC_SCHEMAS["quantized_corridor"]
 
 
+def test_v11_live_gpu_qwen_summary_and_svg_validate() -> None:
+    p_json = REPO_ROOT / "benchmarks" / "results" / "v11_live_gpu_qwen_summary.json"
+    p_svg = REPO_ROOT / "assets" / "v11_live_gpu_qwen_proof.svg"
+    assert p_json.is_file()
+    assert p_svg.is_file() and p_svg.stat().st_size > 2000
+
+    data = json.loads(p_json.read_text(encoding="utf-8"))
+    assert data["environment"]["gpu"]["name"] == "NVIDIA GeForce RTX 2070 SUPER"
+    gov = data["gpu_load_governor"]
+    assert gov["achieved_client_duty_cycle_pct"] <= 80.0
+    assert gov["peak_temp_c"] <= 78.0
+    agg = data["aggregate"]
+    assert (
+        agg["with_loopback_hl_v11"]["mean_robustness"]
+        > agg["without_loopback_hl"]["mean_robustness"]
+    )
+    assert (
+        agg["with_loopback_hl_v11"]["mean_worst_class_score"]
+        > agg["without_loopback_hl"]["mean_worst_class_score"]
+    )
+    assert agg["compiled_live_qwen"]["static"]["c99_compiled_ok"] == "4/4"
+    assert agg["compiled_live_qwen"]["max_cross_target_abs_diff"] < 1e-12
+    assert len(data["live_redteam_security"]) == 3
+    for rec in data["live_redteam_security"]:
+        assert rec["loopback_status"] == "REJECTED_POLA"
+        assert rec["repairs_attempted"] == 0
+
+
+

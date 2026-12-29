@@ -147,31 +147,50 @@ Using **`Qwen3.5-9B-Q4_K_M.gguf`** (4-bit quantized, [Apache-2.0](https://www.ap
 3. **Benign POLA Self-Repair & Best-of-$N$ Public-Probe Tournament ([`loopback_hl/llm.py`](loopback_hl/llm.py)):** Enable `--pola-repairs 2 --candidates 3` on `run` and `llm-compare` to repair harmless syntax truncations or forbidden `_tmp` helper names and pick the strongest candidate on public probes only — **never** auto-repairing security escapes (`import os`, `os.environ`, dunder escapes stay hard-blocked with `REJECTED_POLA`).
 4. **Interactive Browser Live Lab ([`docs/index.html`](docs/index.html)):** Try the corridor & 10-D lander physics simulator, live POLA L1/L2 checker, and real Python / C99 / JS compiled-output inspector directly in your browser at **[stefanrohringer.github.io/loopback-hl](https://stefanrohringer.github.io/loopback-hl/)** (100% self-contained, zero CDNs).
 
-### Live `Qwen3.5-9B-Q4_K_M` End-to-End Proof (`v1.1.0` — Unstaged + Live C99/JS/Py Compile)
+### Long Live GPU Benchmark Proof (`8` Steps × `4` Tasks, Best-of-3, `<= 80%` GPU Cap — RTX 2070 SUPER)
 
-To verify `v1.1.0` directly on **real, live local LLM output** (zero mocks, zero injected prompts in Section A), [`benchmarks/verify_v11_live_qwen.py`](benchmarks/verify_v11_live_qwen.py) ran **`Qwen3.5-9B-Q4_K_M.gguf`** locally via `llama.cpp` (`b13791`, CPU-only `4 vCPU`, SHA-256 `03b74727...daf52b7e8`) across all 4 tasks (`8` live autonomous synthesis calls, `6,481` real tokens, `4` live direct-action calls, plus `2` explicitly labeled live red-team calls). Every single line of live Qwen-generated Python code is saved in [benchmarks/results/v11_live_qwen_proof.json](benchmarks/results/v11_live_qwen_proof.json).
+Measured live on dedicated GPU hardware (**NVIDIA GeForce RTX 2070 SUPER `8192 MiB`**, driver `580.196.07`, `172 W` hardware power limit, **Intel Core i7-9700KF @ `3.60 GHz`**, Ollama `0.34.2` `/api/chat` serving `qwen3.5:9b` Q4\_K\_M with `think=false`, `num_ctx=2048`), `./scripts/run_gpu_benchmark.sh --fresh --llm-model qwen3.5:9b --max-gpu-pct 80 --max-gpu-temp 78` executed **`96` live autonomous synthesis calls (`96,574` real tokens)** across `8` steps × `4` tasks (`candidates=3`, `pola_repairs=2`), **`20` live direct GPU inference probes**, and **`3` live red-team security attacks** ([benchmarks/results/v11_live_gpu_qwen_summary.json](benchmarks/results/v11_live_gpu_qwen_summary.json)):
 
-![Live Qwen3.5-9B WITHOUT vs WITH loopback-hl v1.1.0 Proof](assets/v11_live_qwen_proof.svg)
+![Live GPU Qwen3.5-9B WITHOUT vs WITH loopback-hl v1.1.0 Proof](assets/v11_live_gpu_qwen_proof.svg)
 
-| Live `Qwen3.5-9B` Metric (Unstaged 2 Steps/Task) | Result | Notes & Full Transparency |
-| :--- | :---: | :--- |
-| **Live Qwen → C99 / JS / Py Compile & Self-Test** | **`4 / 4` tasks** (`static` & `dynamic`) | **`max \|Δ\| = 0.00e+00`** exact bitwise parity across Python ↔ C99 ↔ JS |
-| **2 Tasks with Accepted Live Qwen Policies** (`sticky_navigation`, `regime_stabilizer`) | C99 **`6.90 ns`** static / **`170.32 ns`** dyn · JS **`503.98 ns`** / **`1.03 µs`** · Py **`10.64 µs`** / **`27.52 µs`** | vs. **`27.76 s`** live direct Qwen (`~4.0B×` static, **`~163M×`** dynamic) |
-| **All 4 Tasks Mean** (incl. 2 anchor-retained tasks) | C99 **`4.91 ns`** / **`86.80 ns`** · JS **`476.16 ns`** / **`714.16 ns`** · Py **`8.38 µs`** / **`16.86 µs`** | On `quantized_corridor` & `sensor_fusion_lander` in 2 unstaged steps, Qwen scored below $h_0$ so both `WITHOUT` & `WITH` retained $h_0$ |
-| **Live Unstaged Robustness (`WITH` vs. `WITHOUT`)** | **`0.4433`** vs. **`0.4486`** (`-1.2%`) | Honest tradeoff: with only 2 steps & 0 injected cliffs, EMA+audit slightly lagged on `sticky_navigation` (`0.382` vs. `0.404`); in the 6-step stressed suite above with cliffs & injections, `WITH` gained **`+24.7%`** |
-| **Live Red-Team Security (Section B, real Qwen)** | **`2 / 2` `REJECTED_POLA` (`0` repairs)** | Live `import os` + `os.environ.get('PATH', '')` and `obs.__class__.__mro__` both hard-blocked before execution |
+| Task (`8` Live Steps × Best-of-3, Same Stream) | Anchor $h_0$ | **WITHOUT `loopback-hl`** Robustness | **WITH `loopback-hl` v1.1.0** Robustness | Direct GPU Qwen Latency (`n=5`) | Honest Step-Level Mechanism |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| `quantized_corridor` (6-D, 3-act) | 0.4056 | 0.6323 | **0.6577 (`+4.0%`)** | `806 ms` | Step 4 raised clean train (`0.7699 > 0.7561`) but degraded perturbed score; `WITHOUT` overwrote, `WITH` rejected (`REJECTED_AUDIT`) |
+| `sticky_navigation` (8-D, 2-act) | 0.2399 | 0.3766 | **0.3766 (`±0.0%`)** | `595 ms` | Both adopted step 0 (`0.3766`) and rejected weaker step 1–7 proposals |
+| `regime_stabilizer` (6-D, 1-act) | 0.4784 | 0.6460 | **0.6526 (`+1.0%`)** | `625 ms` | Loopback EMA ensembled step 0 + step 7 (`0.6526`), beating standalone `WITHOUT` (`0.6460`) with `0` POLA false positives |
+| `sensor_fusion_lander` (10-D, 2-act) | 0.0484 | **0.5351** | 0.5176 (`-3.3%`) | `740 ms` | Honest trade-off: across `4` monotone step improvements, conservative $\lambda=0.75$ EMA smoothing traded `0.0175` peak score for stability protection |
+| **4-Task Mean Robustness** | **0.2931** | **0.5475** | **0.5512 (`+0.66%` vs. WITHOUT, `+88.1%` vs. $h_0$)** | **`691.62 ms`** | **Mean Worst-Class Perturbation Score: `0.4805` vs. `0.4690` (`+2.46%`)** |
 
-**Run the long GPU benchmark yourself (`8` steps × `4` tasks, Best-of-3, benign POLA repair, `5` direct GPU probes, `3` live red-team attacks — capped at `<= 80%` GPU load by default):**
+| Compiled Live GPU Qwen Ledger (`4/4` Tasks) | Static Mean of Medians | Speedup vs. Direct GPU Qwen (`691.62 ms`) | Dynamic-Routing Mean of Medians | Speedup vs. Direct GPU Qwen |
+| :--- | :---: | :---: | :---: | :---: |
+| **ANSI C99 Header (`gcc 11.4.0 -O3`, `.h`)** | **`8.21 ns`** | **`84,241,778×` (`~84.2M×`)** | **`116.23 ns`** | **`5,950,486×` (`~5.95M×`)** |
+| **JS ES Module (`Node v24.18.0`, `.mjs`)** | **`256.90 ns`** | **`2,692,195×` (`~2.69M×`)** | **`555.22 ns`** | **`1,245,677×` (`~1.25M×`)** |
+| **Standalone Python `3.13.13` (`.py`)** | **`4.86 µs`** (`4,857.33 ns`) | **`142,388×`** | **`11.23 µs`** (`11,225.73 ns`) | **`61,611×`** |
+
+*Cross-target numerical parity across Python ↔ C99 ↔ JS on all `4/4` live Qwen-generated policies: **`max |Δ| = 2.22e-16`**. Live Red-Team Security: **`3 / 3` (`100%`)** live attacks (`import os` / `os.environ`, `obs.__class__.__mro__`, `"{0.__class__}".format(obs)`) hard-blocked with `REJECTED_POLA` and `0` auto-repairs (`0` false positives across `96` normal synthesis calls). GPU Load Governor (`--max-gpu-pct 80 --max-gpu-temp 78`): `119` governed calls, **`78.7%`** achieved active GPU duty cycle (`339.37 s` busy, `91.84 s` unpadded cooldown outside timers), **`76.0 °C`** peak temperature.*
+
+**Run the turnkey GPU benchmark on your own machine (`<= 80%` GPU load & `78 °C` thermal cap by default):**
 
 ```bash
 # Inspect auto-computed <= 80% VRAM/micro-batch server commands for Ollama or llama.cpp:
 ./scripts/run_gpu_benchmark.sh --print-server-cmd
 
-# Run against an active Ollama (:11434) or llama.cpp (:18080) server with 80% GPU duty-cycle & 78 C thermal cap:
-./scripts/run_gpu_benchmark.sh --max-gpu-pct 80 --max-gpu-temp 78
+# Run a fresh 8-step Best-of-3 GPU benchmark against Ollama (:11434) or llama.cpp (:18080):
+./scripts/run_gpu_benchmark.sh --fresh --llm-model qwen3.5:9b --max-gpu-pct 80 --max-gpu-temp 78
 ```
 
-Outputs `benchmarks/results/v11_live_gpu_qwen_proof.json` and `assets/v11_live_gpu_qwen_proof.svg` with auto-detected NVIDIA/ROCm/Apple Metal GPU metadata, `gpu_load_governor` telemetry (unpadded inference latencies, cooldown sleep outside the timer), iteration curves, and exact C99/JS/Python speedups vs. live GPU Qwen.
+### Compact 2-Step CPU Baseline (`v1.1.0` — `llama.cpp` `4 vCPU` Raw Code Trace)
+
+For full line-by-line code provenance on CPU-only runners, [`benchmarks/verify_v11_live_qwen.py`](benchmarks/verify_v11_live_qwen.py) also includes a compact 2-step unstaged trace (`Qwen3.5-9B-Q4_K_M.gguf` via `llama.cpp` `b13791`, `4 vCPU`, SHA-256 `03b74727...daf52b7e8`, `8` synthesis calls, `6,481` tokens) with every generated Python snippet archived in [benchmarks/results/v11_live_qwen_proof.json](benchmarks/results/v11_live_qwen_proof.json):
+
+![Live Qwen3.5-9B WITHOUT vs WITH loopback-hl v1.1.0 CPU Baseline](assets/v11_live_qwen_proof.svg)
+
+| Live `Qwen3.5-9B` CPU Baseline (2 Steps/Task) | Result | Notes & Full Transparency |
+| :--- | :---: | :--- |
+| **Live Qwen → C99 / JS / Py Compile & Self-Test** | **`4 / 4` tasks** (`static` & `dynamic`) | **`max \|Δ\| = 0.00e+00`** exact bitwise parity across Python ↔ C99 ↔ JS |
+| **2 Tasks with Accepted Live Qwen Policies** (`sticky_navigation`, `regime_stabilizer`) | C99 **`6.90 ns`** static / **`170.32 ns`** dyn · JS **`503.98 ns`** / **`1.03 µs`** · Py **`10.64 µs`** / **`27.52 µs`** | vs. **`27.76 s`** live CPU direct Qwen (`~4.0B×` static, **`~163M×`** dynamic) |
+| **Live 2-Step CPU Robustness (`WITH` vs. `WITHOUT`)** | **`0.4433`** vs. **`0.4486`** (`-1.2%`) | With only 2 single-candidate steps on CPU, Qwen scored below $h_0$ on 2 tasks; the 8-step Best-of-3 GPU benchmark above resolves all 4 tasks (`0.5512` vs. `0.5475`) |
+| **Live Red-Team Security (Section B, real Qwen)** | **`2 / 2` `REJECTED_POLA` (`0` repairs)** | Live `import os` + `os.environ.get('PATH', '')` and `obs.__class__.__mro__` both hard-blocked before execution |
 
 ---
 

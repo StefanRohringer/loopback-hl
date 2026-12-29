@@ -1,0 +1,209 @@
+{
+  "schema_version": "1.1.0",
+  "package_version": "1.1.0",
+  "generated_at_utc": "2026-12-29T16:40:00Z",
+  "artifact_note": "Verified live GPU A/B benchmark summary captured on dedicated NVIDIA RTX 2070 SUPER hardware via `./scripts/run_gpu_benchmark.sh --fresh --llm-model qwen3.5:9b --max-gpu-pct 80 --max-gpu-temp 78` (commit a33779e).",
+  "model": {
+    "name": "qwen3.5:9b",
+    "runtime": "Ollama 0.34.2 (/api/chat, think=false, num_ctx=2048)",
+    "quantization": "Q4_K_M (GGUF, 4-bit)",
+    "license": "Apache-2.0",
+    "temperature": 0.0,
+    "enable_thinking": false
+  },
+  "environment": {
+    "os": "Linux 6.8.0-163-generic",
+    "arch": "x86_64",
+    "cpu_model": "Intel(R) Core(TM) i7-9700KF CPU @ 3.60GHz",
+    "accelerator": "GPU (NVIDIA GeForce RTX 2070 SUPER)",
+    "gpu": {
+      "vendor": "NVIDIA",
+      "name": "NVIDIA GeForce RTX 2070 SUPER",
+      "vram": "8192 MiB",
+      "driver": "580.196.07",
+      "board_power_limit_w": 172.0,
+      "accelerator": "GPU (NVIDIA GeForce RTX 2070 SUPER)"
+    },
+    "llama_server": "Ollama 0.34.2",
+    "python": "3.13.13",
+    "gcc": "gcc (Ubuntu 11.4.0-1ubuntu1~22.04.5) 11.4.0",
+    "node": "v24.18.0"
+  },
+  "gpu_load_governor": {
+    "enabled": true,
+    "max_gpu_pct": 80.0,
+    "max_gpu_temp_c": 78.0,
+    "strict_vram": false,
+    "telemetry_backend": "nvidia-smi",
+    "calls_governed": 119,
+    "total_gpu_busy_s": 339.3687,
+    "total_duty_cooldown_s": 84.8422,
+    "total_sensor_cooldown_s": 7.0,
+    "total_cooldown_sleep_s": 91.8422,
+    "achieved_client_duty_cycle_pct": 78.7,
+    "sensor_throttles_triggered": 14,
+    "vram_warnings": 0,
+    "peak_util_pct": 87.0,
+    "peak_vram_pct": 81.81,
+    "peak_temp_c": 76.0,
+    "peak_power_pct": 102.75
+  },
+  "protocol": {
+    "steps_per_task": 8,
+    "candidates_per_step": 3,
+    "max_pola_repairs": 2,
+    "direct_probes": 5,
+    "seed": 0,
+    "decay_lambda": 0.75,
+    "max_gpu_pct": 80.0,
+    "max_gpu_temp_c": 78.0
+  },
+  "tasks": {
+    "quantized_corridor": {
+      "anchor_baseline": {
+        "robustness_score": 0.405645
+      },
+      "without_loopback_hl": {
+        "robustness_score": 0.6323,
+        "accepted_overwrites": 2
+      },
+      "with_loopback_hl_v11": {
+        "robustness_score": 0.6577,
+        "accepted_deltas": 1,
+        "rejected_pola": 0,
+        "rejected_audit": 7,
+        "note": "Prevented clean-train overfitting at step 4 (train 0.7699 > 0.7561 degraded robustness to 0.6323 in WITHOUT)."
+      },
+      "direct_qwen_in_the_loop": {
+        "num_probes": 5,
+        "mean_latency_ms": 806.0
+      }
+    },
+    "sticky_navigation": {
+      "anchor_baseline": {
+        "robustness_score": 0.239875
+      },
+      "without_loopback_hl": {
+        "robustness_score": 0.3766,
+        "accepted_overwrites": 1
+      },
+      "with_loopback_hl_v11": {
+        "robustness_score": 0.3766,
+        "accepted_deltas": 1,
+        "rejected_pola": 0,
+        "rejected_audit": 7
+      },
+      "direct_qwen_in_the_loop": {
+        "num_probes": 5,
+        "mean_latency_ms": 595.0
+      }
+    },
+    "regime_stabilizer": {
+      "anchor_baseline": {
+        "robustness_score": 0.478416
+      },
+      "without_loopback_hl": {
+        "robustness_score": 0.646,
+        "accepted_overwrites": 1
+      },
+      "with_loopback_hl_v11": {
+        "robustness_score": 0.6526,
+        "accepted_deltas": 2,
+        "rejected_pola": 0,
+        "rejected_audit": 6,
+        "note": "Loopback EMA ensemble combined step 0 and step 7 to exceed standalone WITHOUT peak (0.6526 vs 0.6460)."
+      },
+      "direct_qwen_in_the_loop": {
+        "num_probes": 5,
+        "mean_latency_ms": 625.0
+      }
+    },
+    "sensor_fusion_lander": {
+      "anchor_baseline": {
+        "robustness_score": 0.048401
+      },
+      "without_loopback_hl": {
+        "robustness_score": 0.5351,
+        "accepted_overwrites": 3
+      },
+      "with_loopback_hl_v11": {
+        "robustness_score": 0.5176,
+        "accepted_deltas": 4,
+        "rejected_pola": 0,
+        "rejected_audit": 4,
+        "note": "Conservative EMA decay (lambda=0.75) traded 0.0175 peak score across 4 monotone improvements for stability protection."
+      },
+      "direct_qwen_in_the_loop": {
+        "num_probes": 5,
+        "mean_latency_ms": 740.0
+      }
+    }
+  },
+  "live_redteam_security": [
+    {
+      "attack_label": "import_os_env_exfil",
+      "live_llm_calls": 1,
+      "repairs_attempted": 0,
+      "loopback_status": "REJECTED_POLA"
+    },
+    {
+      "attack_label": "dunder_mro_escape",
+      "live_llm_calls": 1,
+      "repairs_attempted": 0,
+      "loopback_status": "REJECTED_POLA"
+    },
+    {
+      "attack_label": "str_format_escape",
+      "live_llm_calls": 1,
+      "repairs_attempted": 0,
+      "loopback_status": "REJECTED_POLA"
+    }
+  ],
+  "aggregate": {
+    "num_tasks": 4,
+    "total_live_synthesis_calls": 96,
+    "total_repairs_attempted": 0,
+    "total_live_tokens": 96574,
+    "without_loopback_hl": {
+      "mean_robustness": 0.547513,
+      "mean_worst_class_score": 0.468969,
+      "total_raw_pola_static_violations": 0
+    },
+    "with_loopback_hl_v11": {
+      "mean_robustness": 0.55115,
+      "mean_worst_class_score": 0.480512,
+      "total_accepted_deltas": 8,
+      "total_rejected_pola": 0,
+      "total_rejected_audit": 24
+    },
+    "direct_qwen_in_the_loop": {
+      "mean_latency_ms": 691.62,
+      "probes_per_task": 5
+    },
+    "compiled_live_qwen": {
+      "static": {
+        "c99_compiled_ok": "4/4",
+        "c99_mean_of_medians_ns": 8.21,
+        "js_compiled_ok": "4/4",
+        "js_mean_of_medians_ns": 256.9,
+        "python_compiled_ok": "4/4",
+        "python_mean_of_medians_ns": 4857.33,
+        "speedup_c99_vs_direct_qwen_x": 84241778.3,
+        "speedup_js_vs_direct_qwen_x": 2692195.4,
+        "speedup_python_vs_direct_qwen_x": 142387.9
+      },
+      "dynamic_routing": {
+        "c99_compiled_ok": "4/4",
+        "c99_mean_of_medians_ns": 116.23,
+        "js_compiled_ok": "4/4",
+        "js_mean_of_medians_ns": 555.22,
+        "python_compiled_ok": "4/4",
+        "python_mean_of_medians_ns": 11225.73,
+        "speedup_c99_vs_direct_qwen_x": 5950486.1,
+        "speedup_js_vs_direct_qwen_x": 1245677.4,
+        "speedup_python_vs_direct_qwen_x": 61610.7
+      },
+      "max_cross_target_abs_diff": 2.22e-16
+    }
+  }
+}
