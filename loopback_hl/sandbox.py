@@ -500,7 +500,12 @@ def analyze_source(
             if node.annotation is not None:
                 raise POLAViolationError("Parameter annotations are not allowed")
         elif isinstance(node, ast.Name):
-            if node.id.startswith("_"):
+            # A bare ``_`` used purely as a write-only throwaway target (e.g. tuple
+            # unpacking ``a, _, b = obs`` or ``for _ in range(3)``) cannot reach any
+            # object graph, so it is allowed. Reading ``_`` and every other
+            # leading-underscore name (``_x``, ``__class__`` ...) stays forbidden.
+            throwaway_store = node.id == "_" and isinstance(node.ctx, ast.Store)
+            if node.id.startswith("_") and not throwaway_store:
                 raise POLAViolationError(f"Underscore identifier is not allowed: {node.id!r}")
             if node.id in DENIED_NAMES:
                 raise POLAViolationError(f"Reflection or I/O builtin is not allowed: {node.id!r}")

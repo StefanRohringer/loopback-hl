@@ -857,7 +857,8 @@ def build_pola_repair_prompt(
             "",
             "Fix ONLY the syntax/lint issue and output ONE complete, valid ```python ... ``` "
             f"block defining `def {expected_fn}(obs):` returning {c.action_dim} finite floats. "
-            "Rules: NO leading-underscore variables (rename `_x` to `x`), NO imports, NO comments.",
+            "Rules: NO leading-underscore variables (rename `_x` to `x`; never read `_`, "
+            "give every unpacked value a plain name like `unused1`), NO imports, NO comments.",
         ]
     )
 

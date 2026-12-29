@@ -927,3 +927,26 @@ def test_ollama_native_api_chat_and_reasoning_effort_fallback() -> None:
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_pola_allows_write_only_underscore_throwaway_but_blocks_reads() -> None:
+    from loopback_hl.sandbox import POLAViolationError, analyze_source
+
+    ok_sources = [
+        "def policy(obs):\n    x, v, rho, _, bias, _ = obs\n    return [x + v + rho + bias]\n",
+        "def policy(obs):\n    s = 0.0\n    for _ in range(3):\n"
+        "        s += obs[0]\n    return [s]\n",
+        "def policy(obs):\n    return [sum([obs[0] for _ in range(2)])]\n",
+    ]
+    for src in ok_sources:
+        analyze_source(src, "policy")
+
+    bad_sources = [
+        "def policy(obs):\n    _ = obs\n    return [_[0]]\n",
+        "def policy(obs):\n    _x = obs[0]\n    return [_x]\n",
+        "def policy(obs):\n    return [obs.__class__]\n",
+        "def policy(obs):\n    __ = obs[0]\n    return [1.0]\n",
+    ]
+    for src in bad_sources:
+        with pytest.raises(POLAViolationError):
+            analyze_source(src, "policy")
