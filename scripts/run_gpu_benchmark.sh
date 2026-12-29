@@ -36,6 +36,7 @@ MAX_GPU_TEMP="${MAX_GPU_TEMP:-78}"
 STRICT_VRAM="${STRICT_VRAM:-0}"
 GGUF_PATH="${GGUF_PATH:-}"
 PRINT_SERVER_CMD=0
+FRESH_RUN=0
 OUT_JSON="${OUT_JSON:-$REPO_ROOT/benchmarks/results/v11_live_gpu_qwen_proof.json}"
 OUT_SVG="${OUT_SVG:-$REPO_ROOT/assets/v11_live_gpu_qwen_proof.svg}"
 
@@ -53,6 +54,7 @@ while [[ $# -gt 0 ]]; do
     --max-gpu-pct)      MAX_GPU_PCT="$2"; shift 2 ;;
     --max-gpu-temp)     MAX_GPU_TEMP="$2"; shift 2 ;;
     --strict-vram)      STRICT_VRAM=1; shift ;;
+    --fresh)            FRESH_RUN=1; shift ;;
     --gguf)             GGUF_PATH="$2"; shift 2 ;;
     --print-server-cmd) PRINT_SERVER_CMD=1; shift ;;
     --out-json)         OUT_JSON="$2"; shift 2 ;;
@@ -131,9 +133,13 @@ PY
 print_capped_server_examples() {
   echo "Recommended <= ${MAX_GPU_PCT}% GPU-capped server startup commands (VRAM: $DETECTED_VRAM_DESC):"
   echo ""
+  local ollama_models_env=""
+  if [[ -d "/usr/share/ollama/.ollama/models" && ! -d "$HOME/.ollama/models/manifests" ]]; then
+    ollama_models_env="OLLAMA_MODELS=/usr/share/ollama/.ollama/models "
+  fi
   echo "  Option A — Ollama (reserves $((100 - ${MAX_GPU_PCT%.*}))% VRAM + single parallel slot + 2K context):"
   echo "    # If background ollama service is already running, stop it first: sudo systemctl stop ollama"
-  echo "    OLLAMA_GPU_OVERHEAD=$OLLAMA_OVERHEAD_BYTES OLLAMA_CONTEXT_LENGTH=2048 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 ollama serve &"
+  echo "    ${ollama_models_env}OLLAMA_GPU_OVERHEAD=$OLLAMA_OVERHEAD_BYTES OLLAMA_CONTEXT_LENGTH=2048 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 ollama serve &"
   echo "    ollama pull $LLM_MODEL"
   echo ""
   echo "  Option B — llama.cpp llama-server (capped layers + gentle prefill micro-batches):"
@@ -218,6 +224,14 @@ fi
 EXTRA_ARGS=()
 if [[ "$STRICT_VRAM" -eq 1 ]]; then
   EXTRA_ARGS+=(--strict-vram)
+fi
+
+if [[ "$FRESH_RUN" -eq 1 ]]; then
+  PARTIAL_JSON="${OUT_JSON%.json}.partial.json"
+  if [[ -f "$PARTIAL_JSON" ]]; then
+    echo "[fresh] Removing stale checkpoint: $PARTIAL_JSON"
+    rm -f "$PARTIAL_JSON"
+  fi
 fi
 
 echo "=== loopback-hl v1.1.0 Long GPU Benchmark (Max ${MAX_GPU_PCT}% GPU Cap) ==="

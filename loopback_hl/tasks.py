@@ -373,7 +373,8 @@ def _validate_trusted_ast(source_code: str, fn_name: str) -> ast.Module:
             if node.arg.startswith("_"):
                 raise ValueError(f"Leading-underscore argument disallowed: {node.arg!r}")
         elif isinstance(node, ast.Name):
-            if node.id.startswith("_"):
+            throwaway_store = node.id == "_" and isinstance(node.ctx, ast.Store)
+            if node.id.startswith("_") and not throwaway_store:
                 raise ValueError(f"Leading-underscore identifier disallowed: {node.id!r}")
         elif isinstance(node, ast.keyword):
             if node.arg is None:

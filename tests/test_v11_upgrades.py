@@ -950,3 +950,214 @@ def test_pola_allows_write_only_underscore_throwaway_but_blocks_reads() -> None:
     for src in bad_sources:
         with pytest.raises(POLAViolationError):
             analyze_source(src, "policy")
+
+
+def test_underscore_throwaway_passes_full_worker_harness_and_compiles_all_targets(
+    tmp_path: Path,
+) -> None:
+    spec = get_task("regime_stabilizer")
+    cand = (
+        "def policy(obs):\n"
+        "    x, v, rho, _, bias, _ = obs\n"
+        "    pad = 0.0\n"
+        "    for _ in range(2):\n"
+        "        pad += 0.0\n"
+        "    u = -2.5 * x - 0.8 * v - 0.22 * rho * tanh(1.2 * x) - bias + pad\n"
+        "    return [u]\n"
+    )
+    wrapped = synthesize_auto_delta(cand, spec.default_anchor().source_code, action_dim=1)
+    harness = CAISHarness(spec, config=HarnessConfig())
+    outcome = harness.step(SequenceBuilder([DeltaProposal(source_code=wrapped, fn_name="delta")]))
+    assert outcome.status == DeltaStatus.ACCEPTED, outcome.record.rejection_reason
+    assert len(harness.ledger.accepted_deltas()) == 1
+
+    for tgt, ext in (("python", ".py"), ("c99", ".h"), ("js", ".mjs")):
+        out_p = tmp_path / f"throwaway{ext}"
+        compile_policy(
+            harness.ledger.anchor,
+            harness.ledger,
+            output_path=out_p,
+            target=tgt,  # type: ignore[arg-type]
+        )
+        assert verify_compiled_file(out_p, target=tgt) is True  # type: ignore[arg-type]
+
+    gcc_bin = shutil.which("gcc")
+    if gcc_bin is not None:
+        header_p = tmp_path / "throwaway.h"
+        driver_p = tmp_path / "driver.c"
+        bin_p = tmp_path / "driver"
+        driver_p.write_text(
+            f'#include "{header_p.name}"\n'
+            "int main(void) {\n"
+            "    double obs[6] = {0.2, -0.1, 1.0, 0.2, 0.02, 161.5};\n"
+            "    double out[1] = {0.0};\n"
+            "    loopback_predict_raw(obs, out);\n"
+            "    return (out[0] == out[0]) ? 0 : 1;\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        subprocess.run(
+            [
+                gcc_bin,
+                "-std=c99",
+                "-O3",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                str(driver_p),
+                "-lm",
+                "-o",
+                str(bin_p),
+            ],
+            check=True,
+        )
+        subprocess.run([str(bin_p)], check=True)
+
+    gate = POLAGate()
+    probes = spec.sample_probe_observations(seed=0, count=4)
+    for bad in (
+        "def policy(obs):\n    _ = obs\n    return [_[0]]\n",
+        "def policy(obs):\n    _x = obs[0]\n    return [_x]\n",
+        "def policy(obs):\n    return [float(len(obs.__class__.__mro__))]\n",
+        "import os\ndef policy(obs):\n    return [0.0]\n",
+    ):
+        res = gate.validate_and_probe(
+            DeltaProposal(source_code=bad, fn_name="policy"),
+            spec.contract,
+            probes,
+        )
+        assert res.passed is False, f"Expected POLA rejection for: {bad!r}"
+
+
+def test_live_candidate_selection_uses_distinct_seeds_deduplicates_and_aligns_sign() -> None:
+    from benchmarks.verify_v11_live_qwen import _select_live_candidate
+    from loopback_hl.llm import (
+        OpenAICompatibleClient,
+        _canonical_policy_key,
+        _score_public_probe_candidate,
+        build_auto_delta_prompt,
+    )
+
+    spec = get_task("quantized_corridor")
+    probes = spec.sample_probe_observations(seed=0, count=8)
+    anc_fn = compile_trusted_policy(spec.default_anchor().source_code, "anchor_h0")
+    anchor_outs = tuple(anc_fn(p) for p in probes)
+
+    good_src = (
+        "def policy(obs):\n"
+        "    ctrl = obs[1] + 0.75 * obs[2] + obs[4]\n"
+        "    return [2.5 * ctrl, 0.25 - 2.2 * fabs(ctrl), -2.5 * ctrl]\n"
+    )
+    bad_src = (
+        "def policy(obs):\n"
+        "    ctrl = obs[1] + 0.75 * obs[2] + obs[4]\n"
+        "    return [-2.5 * ctrl, 0.25 - 2.2 * fabs(ctrl), 2.5 * ctrl]\n"
+    )
+    good_fn = compile_trusted_policy(good_src, "policy")
+    bad_fn = compile_trusted_policy(bad_src, "policy")
+    good_score = _score_public_probe_candidate(
+        tuple(good_fn(p) for p in probes),
+        spec.contract,
+        1,
+        anchor_probe_outputs=anchor_outs,
+    )
+    bad_score = _score_public_probe_candidate(
+        tuple(bad_fn(p) for p in probes),
+        spec.contract,
+        1,
+        anchor_probe_outputs=anchor_outs,
+    )
+    assert good_score > bad_score
+
+    dup_src = (
+        "def policy(obs):\n"
+        "    ctrl = obs[1] + 0.5 * obs[2]\n"
+        "    return [3.0 * ctrl, 0.2 - 2.0 * fabs(ctrl), -3.0 * ctrl]\n"
+    )
+    novel_src = (
+        "def policy(obs):\n"
+        "    ctrl = obs[1] + 0.8 * obs[2] + obs[4]\n"
+        "    return [2.0 * ctrl, 0.3 - 1.5 * fabs(ctrl), -2.0 * ctrl]\n"
+    )
+
+    class _RecordingClient(OpenAICompatibleClient):
+        def __init__(self, responses: list[str]) -> None:
+            super().__init__("http://127.0.0.1:18080/v1/chat/completions", model="mock")
+            self.responses = list(responses)
+            self.recorded: list[tuple[float | None, int | None]] = []
+
+        def complete(
+            self,
+            prompt: str,
+            *,
+            temperature: float | None = None,
+            max_tokens: int | None = None,
+            seed: int | None = None,
+        ) -> str:
+            self.recorded.append((temperature, seed))
+            return self.responses[len(self.recorded) - 1]
+
+    client = _RecordingClient(
+        [
+            f"```python\n{dup_src}```",
+            f"```python\n{novel_src}```",
+            f"```python\n{bad_src}```",
+        ]
+    )
+    harness = CAISHarness(spec, config=HarnessConfig())
+    view = harness.build_view()
+    seen_keys = {_canonical_policy_key(dup_src, "policy")}
+    chosen_src, chosen_fn, _tok, _ms, _rep, cands = _select_live_candidate(
+        client=client,
+        view=view,
+        prompt="mock",
+        spec=spec,
+        gate=POLAGate(),
+        base_temp=0.0,
+        candidates_per_step=3,
+        max_pola_repairs=0,
+        step_idx=1,
+        base_seed=0,
+        seen_keys=seen_keys,
+        anchor_probe_outputs=anchor_outs,
+    )
+    assert cands == 3
+    seeds = [s for _t, s in client.recorded]
+    assert len(set(seeds)) == 3
+    assert 0 not in seeds
+    assert _canonical_policy_key(chosen_src, chosen_fn) == _canonical_policy_key(
+        novel_src, "policy"
+    )
+
+    # build_auto_delta_prompt warns explicitly when a rejected step repeated current_best
+    from loopback_hl.harness import FeedbackEntry
+
+    fb_view = view.__class__(
+        task_name=view.task_name,
+        contract=view.contract,
+        anchor_source=view.anchor_source,
+        anchor_fn_name=view.anchor_fn_name,
+        step=view.step + 1,
+        active_deltas=view.active_deltas,
+        probe_observations=view.probe_observations,
+        current_train_score=view.current_train_score,
+        remaining_complexity_budget=view.remaining_complexity_budget,
+        allowed_builtins=view.allowed_builtins,
+        allowed_container_attrs=view.allowed_container_attrs,
+        feedback_history=(
+            FeedbackEntry(
+                step=0,
+                status="REJECTED_AUDIT",
+                train_score_diff=0.0,
+                message="Rejected: clean training score did not improve",
+            ),
+        ),
+    )
+    warn_prompt = build_auto_delta_prompt(
+        fb_view,
+        last_accepted_candidate=dup_src,
+        prior_attempts=[(0, dup_src, "Rejected: clean training score did not improve")],
+    )
+    assert "WARNING:" in warn_prompt
+    assert "repeated the current best policy unchanged" in warn_prompt
+

@@ -359,7 +359,11 @@ def _recheck_source(source: str, fn_name: str) -> ast.Module:
             raise WorkerPolicyError(f"forbidden syntax: {type(node).__name__}")
         if isinstance(node, ast.Attribute) and node.attr.startswith("_"):
             raise WorkerPolicyError("underscore attribute access")
-        if isinstance(node, ast.Name) and node.id.startswith("_"):
+        if (
+            isinstance(node, ast.Name)
+            and node.id.startswith("_")
+            and not (node.id == "_" and isinstance(node.ctx, ast.Store))
+        ):
             raise WorkerPolicyError("underscore identifier")
     for stmt in tree.body:
         if not isinstance(stmt, (ast.FunctionDef, ast.Assign, ast.Expr)):

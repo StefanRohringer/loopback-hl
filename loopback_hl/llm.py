@@ -97,8 +97,12 @@ TASK_PUBLIC_SCHEMAS: Final[dict[str, str]] = {
         "- obs[3] contrast: continuous visibility/gain factor (~0.75..0.95)\n"
         "- obs[4] drift: cross-current lateral drift disturbance\n"
         "- obs[5] t_norm: normalized episode progress in [0.0, 1.0]\n"
-        "Output: 3 discrete logits [u_neg_y, u_hold, u_pos_y] (argmax selects 0=-, 1=hold, 2=+).\n"
-        "Note: When y_err > 0, action 0 (logit[0] > logit[2]) pushes y_err back toward 0."
+        "Output: 3 discrete logits [logit_act0_neg_thrust, logit_act1_hold, logit_act2_pos_thrust] "
+        "(argmax selects 0: thrust=-0.095, 1: thrust=0.0, 2: thrust=+0.095).\n"
+        "Sign check (critical): define ctrl = y_err + k_v * vel + k_d * drift; when y_err > 0 "
+        "(ctrl > 0), action 0 must win to push y_err back toward 0, so return "
+        "[+gain * ctrl, hold_bias - hold_slope * fabs(ctrl), -gain * ctrl] "
+        "(NEVER [-gain * ctrl, ..., +gain * ctrl])."
     ),
     "sticky_navigation": (
         "obs = (dx_goal, dy_goal, vx, vy, x, y, r_hazard, t_norm)\n"
@@ -628,6 +632,35 @@ def synthesize_auto_delta(
     return wrapped
 
 
+def _canonical_policy_key(source: str, fn_name: str = "policy") -> str:
+    """Return a whitespace/docstring/entrypoint-normalized AST key for deduplication."""
+    norm = _normalize_benign_math_imports(source)
+    try:
+        tree = ast.parse(norm)
+    except SyntaxError:
+        return " ".join(source.split())
+    if (
+        tree.body
+        and isinstance(tree.body[0], ast.Expr)
+        and isinstance(tree.body[0].value, ast.Constant)
+        and isinstance(tree.body[0].value.value, str)
+    ):
+        tree.body.pop(0)
+    for stmt in tree.body:
+        if isinstance(stmt, ast.FunctionDef) and stmt.name == fn_name:
+            stmt.name = "policy"
+            if (
+                stmt.body
+                and isinstance(stmt.body[0], ast.Expr)
+                and isinstance(stmt.body[0].value, ast.Constant)
+                and isinstance(stmt.body[0].value.value, str)
+                and len(stmt.body) > 1
+            ):
+                stmt.body.pop(0)
+            break
+    return ast.dump(tree, include_attributes=False)
+
+
 def build_auto_delta_prompt(
     view: BuilderView,
     *,
@@ -677,17 +710,30 @@ def build_auto_delta_prompt(
                 f"- step {fb.step}: status={fb.status}, "
                 f"train_diff={fb.train_score_diff:+.4f}, note={fb.message}"
             )
-    if prior_attempts:
-        last_step, last_code, last_lint = prior_attempts[-1]
-        if last_code.strip() != current_best:
+    best_key = _canonical_policy_key(current_best, "policy")
+    last_was_rejected = bool(
+        view.feedback_history and view.feedback_history[-1].status != "ACCEPTED"
+    )
+    if prior_attempts and last_was_rejected:
+        last_step, last_code, _last_lint = prior_attempts[-1]
+        if _canonical_policy_key(last_code, _infer_fn_name(last_code, "policy")) == best_key:
             lines.append(
-                f"Previous attempt (step {last_step}) was rejected — write a DIFFERENT policy:"
+                f"WARNING: Step {last_step} repeated the current best policy unchanged "
+                "(train_diff=+0.0000 -> REJECTED). Write a genuinely DIFFERENT policy "
+                "with improved feedback gains, damping, or disturbance compensation."
             )
-            if last_lint:
-                lines.append(f"Static sandbox lint note: {last_lint}")
-            lines.append("```python")
-            lines.append(last_code.strip())
-            lines.append("```")
+    if prior_attempts:
+        for r_step, r_code, r_lint in reversed(prior_attempts):
+            if _canonical_policy_key(r_code, _infer_fn_name(r_code, "policy")) != best_key:
+                lines.append(
+                    f"Previous attempt (step {r_step}) was rejected — write a DIFFERENT policy:"
+                )
+                if r_lint:
+                    lines.append(f"Static sandbox lint note: {r_lint}")
+                lines.append("```python")
+                lines.append(r_code.strip())
+                lines.append("```")
+                break
     return "\n".join(lines)
 
 
@@ -867,6 +913,8 @@ def _score_public_probe_candidate(
     probe_outputs: Sequence[tuple[float, ...]],
     contract: TaskContract,
     cyclomatic_complexity: int,
+    *,
+    anchor_probe_outputs: Sequence[tuple[float, ...]] | None = None,
 ) -> float:
     """Rank POLA-passing candidates purely on public probes (zero private seed access)."""
     if not probe_outputs:
@@ -887,7 +935,29 @@ def _score_public_probe_candidate(
     sat_weight = 0.90 if contract.output_mode == "continuous" else 0.25
     saturation_penalty = sat_weight * (math.fsum(saturated_fracs) / act_dim)
     complexity_penalty = 0.01 * max(0, cyclomatic_complexity - 1)
-    return float(responsiveness - saturation_penalty - complexity_penalty)
+    alignment_term = 0.0
+    if anchor_probe_outputs is not None and len(anchor_probe_outputs) == n_probes:
+        dot = 0.0
+        norm_c = 0.0
+        norm_a = 0.0
+        center_rows = contract.output_mode == "discrete_logits" and act_dim > 1
+        for r_c, r_a in zip(probe_outputs, anchor_probe_outputs, strict=True):
+            if center_rows:
+                mc = math.fsum(r_c) / act_dim
+                ma = math.fsum(r_a) / act_dim
+                vc = [v - mc for v in r_c]
+                va = [v - ma for v in r_a]
+            else:
+                vc = list(r_c)
+                va = list(r_a)
+            for c_val, a_val in zip(vc, va, strict=True):
+                dot += c_val * a_val
+                norm_c += c_val * c_val
+                norm_a += a_val * a_val
+        if norm_c > 1e-12 and norm_a > 1e-12:
+            cos_sim = dot / math.sqrt(norm_c * norm_a)
+            alignment_term = 0.60 * cos_sim if cos_sim < 0.0 else 0.25 * min(0.60, cos_sim)
+    return float(responsiveness - saturation_penalty - complexity_penalty + alignment_term)
 
 
 def _infer_fn_name(source: str, default_fn: str) -> str:
@@ -986,8 +1056,8 @@ class LLMBuilderAdapter:
             rep_raw = _call_llm_backend(
                 self._client,
                 repair_prompt,
-                step=call_seed + 1000 + repairs_used,
-                temperature=min(0.4, max(0.0, temperature)),
+                step=call_seed * 10 + repairs_used + 1,
+                temperature=min(0.45, max(0.15, temperature) + 0.10 * repairs_used),
             )
             repairs_used += 1
             repaired_src = extract_python_code(rep_raw, expected_fn=expected_fn)
@@ -1013,12 +1083,35 @@ class LLMBuilderAdapter:
         base_temp: float,
     ) -> tuple[str, str, str, int, int, int]:
         total_repairs = 0
-        best_passing: tuple[float, str, str, str, int] | None = None
+        best_passing: tuple[tuple[int, float], str, str, str, int] | None = None
         first_cand: tuple[str, str, str, int] | None = None
+        anchor_outs: tuple[tuple[float, ...], ...] | None = None
+        seen_keys: set[str] = set()
+        step_seen_keys: set[str] = set()
+        if self._mode == "auto_delta":
+            seen_keys.add(_canonical_policy_key(view.anchor_source, view.anchor_fn_name))
+            if self._last_accepted_candidate:
+                seen_keys.add(
+                    _canonical_policy_key(
+                        self._last_accepted_candidate,
+                        _infer_fn_name(self._last_accepted_candidate, "policy"),
+                    )
+                )
+            for _s, prev_code, _lint in self._prior_attempts:
+                seen_keys.add(_canonical_policy_key(prev_code, _infer_fn_name(prev_code, "policy")))
+            try:
+                anchor_fn = compile_trusted_policy(view.anchor_source, view.anchor_fn_name)
+                anchor_outs = tuple(anchor_fn(p) for p in view.probe_observations)
+            except Exception:
+                anchor_outs = None
 
         for cand_idx in range(self._candidates_per_step):
-            cand_temp = base_temp if cand_idx == 0 else self._tournament_temperature
-            cand_seed = view.step * 100 + cand_idx
+            cand_temp = (
+                base_temp
+                if cand_idx == 0
+                else (self._tournament_temperature + 0.10 * (cand_idx - 1))
+            )
+            cand_seed = view.step * 100 + cand_idx + 1
             source, fn_name, lint_note, raw_chars, repairs_used = self._generate_and_repair(
                 view,
                 prompt,
@@ -1051,12 +1144,21 @@ class LLMBuilderAdapter:
                             probe_res.probe_outputs,
                             view.contract,
                             probe_res.cyclomatic_complexity,
+                            anchor_probe_outputs=anchor_outs,
                         )
-                    if best_passing is None or score > best_passing[0]:
-                        best_passing = (score, source, fn_name, lint_note, raw_chars)
+                    cand_key = _canonical_policy_key(eval_src, fn_name)
+                    is_novel = (
+                        1
+                        if (cand_key not in seen_keys and cand_key not in step_seen_keys)
+                        else 0
+                    )
+                    step_seen_keys.add(cand_key)
+                    rank = (is_novel, score)
+                    if best_passing is None or rank > best_passing[0]:
+                        best_passing = (rank, source, fn_name, lint_note, raw_chars)
 
         if best_passing is not None:
-            _score, src, fn_n, lint_n, r_chars = best_passing
+            _rank, src, fn_n, lint_n, r_chars = best_passing
             return src, fn_n, lint_n, r_chars, total_repairs, self._candidates_per_step
         assert_fallback = first_cand
         if assert_fallback is None:

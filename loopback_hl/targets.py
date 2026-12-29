@@ -190,6 +190,29 @@ _JS_CONST_MAP: Final[dict[str, str]] = {
 }
 
 
+def _rewrite_throwaway_stores(tree: ast.Module) -> ast.Module:
+    """Rename write-only bare ``_`` targets to unique safe non-underscore names."""
+    existing: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            existing.add(node.id)
+        elif isinstance(node, ast.arg):
+            existing.add(node.arg)
+        elif isinstance(node, ast.FunctionDef):
+            existing.add(node.name)
+    counter = 0
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id == "_" and isinstance(node.ctx, ast.Store):
+            while True:
+                fresh = f"lb_unused_{counter}"
+                counter += 1
+                if fresh not in existing:
+                    existing.add(fresh)
+                    node.id = fresh
+                    break
+    return tree
+
+
 class _JSTranspiler:
     def __init__(self) -> None:
         self._tmp_idx = 0
@@ -242,7 +265,9 @@ class _JSTranspiler:
         return [n for n in names if n not in nested_fns]
 
     def transpile_top(self, source_code: str, fn_name: str, export_as: str) -> str:
-        tree = ast.parse(source_code, filename=f"<{fn_name}>", mode="exec")
+        tree = _rewrite_throwaway_stores(
+            ast.parse(source_code, filename=f"<{fn_name}>", mode="exec")
+        )
         target_fn: ast.FunctionDef | None = None
         for stmt in tree.body:
             if isinstance(stmt, ast.FunctionDef) and stmt.name == fn_name:
@@ -791,7 +816,9 @@ class _C99Transpiler:
         c_export_name: str,
         prefix: str,
     ) -> list[str]:
-        tree = ast.parse(source_code, filename=f"<{fn_name}>", mode="exec")
+        tree = _rewrite_throwaway_stores(
+            ast.parse(source_code, filename=f"<{fn_name}>", mode="exec")
+        )
         entry_fn: ast.FunctionDef | None = None
         for stmt in tree.body:
             if isinstance(stmt, ast.FunctionDef) and stmt.name == fn_name:
@@ -889,6 +916,7 @@ class _C99Transpiler:
                     _scan(s.orelse)
 
         _scan(stmts)
+        scalar_vars = [v for v in scalar_vars if v not in loop_seen]
         lines = [f"static inline void {c_name}(const double *{param_name}, double *out) {{"]
         lines.append(f"    (void){param_name};")
         for aname, alen in array_vars.items():

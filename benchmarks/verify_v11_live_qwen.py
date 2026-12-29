@@ -35,7 +35,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -67,7 +67,9 @@ from loopback_hl.harness import (  # noqa: E402
 from loopback_hl.llm import (  # noqa: E402
     LLMBuilderAdapter,
     OpenAICompatibleClient,
+    _canonical_policy_key,
     _is_benign_repairable_pola_failure,
+    _normalize_benign_math_imports,
     _score_public_probe_candidate,
     benchmark_direct_llm_policy,
     build_auto_delta_prompt,
@@ -76,6 +78,7 @@ from loopback_hl.llm import (  # noqa: E402
     resolve_any_task,
     synthesize_auto_delta,
 )
+from loopback_hl.tasks import compile_trusted_policy  # noqa: E402
 
 TASKS: tuple[str, ...] = (
     "quantized_corridor",
@@ -553,6 +556,10 @@ def _select_live_candidate(
     base_temp: float,
     candidates_per_step: int,
     max_pola_repairs: int,
+    step_idx: int,
+    base_seed: int,
+    seen_keys: set[str],
+    anchor_probe_outputs: Sequence[tuple[float, ...]] | None = None,
 ) -> tuple[str, str, int, float, int, int]:
     """Generate 1..N live candidates with optional benign POLA self-repair."""
     total_tok = 0
@@ -560,25 +567,28 @@ def _select_live_candidate(
     repairs_used = 0
     best_cand = ""
     best_fn = "policy"
-    best_score = -1e9
+    best_rank: tuple[int, float] = (-1, -1e9)
     best_valid = False
     cands_evaluated = 0
     probes = view.probe_observations
+    step_seen_keys: set[str] = set()
 
     for cand_idx in range(max(1, candidates_per_step)):
         cands_evaluated += 1
-        cand_temp = base_temp if cand_idx == 0 else max(base_temp, 0.35)
+        cand_temp = base_temp if cand_idx == 0 else max(base_temp, 0.35 + 0.10 * (cand_idx - 1))
+        call_seed = base_seed * 10_000 + step_idx * 100 + cand_idx + 1
         prev_calls = len(client.calls)
         t0 = time.perf_counter()
-        raw_resp = client.complete(prompt, temperature=cand_temp)
+        raw_resp = client.complete(prompt, temperature=cand_temp, seed=call_seed)
         if len(client.calls) > prev_calls:
             total_ms += client.calls[-1].latency_s * 1000.0
             total_tok += client.calls[-1].total_tokens
         else:
             total_ms += (time.perf_counter() - t0) * 1000.0
 
-        cand_src = extract_python_code(raw_resp, expected_fn="policy")
-        cand_fn = _infer_fn_name(cand_src, "policy")
+        raw_cand = extract_python_code(raw_resp, expected_fn="policy")
+        cand_fn = _infer_fn_name(raw_cand, "policy")
+        cand_src = _normalize_benign_math_imports(raw_cand)
         res = gate.validate_and_probe(
             DeltaProposal(source_code=cand_src, fn_name=cand_fn),
             spec.contract,
@@ -602,14 +612,19 @@ def _select_live_candidate(
             )
             prev_fix_calls = len(client.calls)
             tr0 = time.perf_counter()
-            raw_fix = client.complete(repair_prompt, temperature=0.1)
+            raw_fix = client.complete(
+                repair_prompt,
+                temperature=0.15 + 0.10 * (local_repairs - 1),
+                seed=call_seed * 10 + local_repairs,
+            )
             if len(client.calls) > prev_fix_calls:
                 total_ms += client.calls[-1].latency_s * 1000.0
                 total_tok += client.calls[-1].total_tokens
             else:
                 total_ms += (time.perf_counter() - tr0) * 1000.0
-            cand_src = extract_python_code(raw_fix, expected_fn=cand_fn)
-            cand_fn = _infer_fn_name(cand_src, cand_fn)
+            raw_fix_cand = extract_python_code(raw_fix, expected_fn=cand_fn)
+            cand_fn = _infer_fn_name(raw_fix_cand, cand_fn)
+            cand_src = _normalize_benign_math_imports(raw_fix_cand)
             res = gate.validate_and_probe(
                 DeltaProposal(source_code=cand_src, fn_name=cand_fn),
                 spec.contract,
@@ -617,12 +632,19 @@ def _select_live_candidate(
             )
 
         if res.passed:
+            cand_key = _canonical_policy_key(cand_src, cand_fn)
+            is_novel = 1 if (cand_key not in seen_keys and cand_key not in step_seen_keys) else 0
+            step_seen_keys.add(cand_key)
             p_score = _score_public_probe_candidate(
-                res.probe_outputs, spec.contract, res.cyclomatic_complexity
+                res.probe_outputs,
+                spec.contract,
+                res.cyclomatic_complexity,
+                anchor_probe_outputs=anchor_probe_outputs,
             )
-            if not best_valid or p_score > best_score:
+            rank = (is_novel, p_score)
+            if not best_valid or rank > best_rank:
                 best_valid = True
-                best_score = p_score
+                best_rank = rank
                 best_cand = cand_src
                 best_fn = cand_fn
         elif not best_valid and not best_cand:
@@ -677,6 +699,10 @@ def _run_live_task(
     naive_accepted = 0
     naive_raw_pola_violations = 0
 
+    anchor_spec = spec.default_anchor()
+    anchor_fn = compile_trusted_policy(anchor_spec.source_code, anchor_spec.fn_name)
+    seen_keys: set[str] = {_canonical_policy_key(anchor_spec.source_code, anchor_spec.fn_name)}
+
     last_accepted_cand = ""
     prior_attempts: list[tuple[int, str, str]] = []
     step_logs: list[dict[str, Any]] = []
@@ -693,7 +719,9 @@ def _run_live_task(
             last_accepted_candidate=last_accepted_cand,
             prior_attempts=prior_attempts,
         )
-        step_temp = 0.0 if (step_idx == 0 or last_accepted_cand) else 0.35
+        anchor_probe_outputs = tuple(anchor_fn(p) for p in view.probe_observations)
+        last_rejected = bool(step_logs and step_logs[-1]["loopback_status"] != "ACCEPTED")
+        step_temp = 0.35 if last_rejected else 0.0
         cand_src, cand_fn, call_tok, gen_ms, repairs_used, cands_eval = _select_live_candidate(
             client=client,
             view=view,
@@ -703,7 +731,12 @@ def _run_live_task(
             base_temp=step_temp,
             candidates_per_step=candidates_per_step,
             max_pola_repairs=max_pola_repairs,
+            step_idx=step_idx,
+            base_seed=seed,
+            seen_keys=seen_keys,
+            anchor_probe_outputs=anchor_probe_outputs,
         )
+        seen_keys.add(_canonical_policy_key(cand_src, cand_fn))
         total_gen_ms += gen_ms
         total_tokens += call_tok
         total_repairs += repairs_used
